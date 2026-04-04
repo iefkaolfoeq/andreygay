@@ -280,7 +280,7 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-3 sm:py-4 space-y-2 sm:space-y-3">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-3 sm:py-4 space-y-2 sm:space-y-3">
         {messages.length === 0 && (
           <div className="flex items-center justify-center h-full">
             <div className="text-center">

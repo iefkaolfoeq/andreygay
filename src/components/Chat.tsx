@@ -1,0 +1,362 @@
+'use client';
+
+import { useState, useEffect, useRef } from 'react';
+import { db } from '@/lib/firebase';
+import {
+  ref,
+  push,
+  onValue,
+  serverTimestamp,
+  query,
+  orderByChild,
+  off,
+} from 'firebase/database';
+import {
+  Send,
+  Phone,
+  Video,
+  LogOut,
+  Smile,
+  Check,
+  CheckCheck,
+} from 'lucide-react';
+import VideoCall from '@/components/VideoCall';
+
+interface Message {
+  id: string;
+  text: string;
+  sender: string;
+  timestamp: number;
+}
+
+interface ChatProps {
+  currentUser: string;
+  onLogout: () => void;
+}
+
+export default function Chat({ currentUser, onLogout }: ChatProps) {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [newMessage, setNewMessage] = useState('');
+  const [isCallActive, setIsCallActive] = useState(false);
+  const [callType, setCallType] = useState<'audio' | 'video'>('audio');
+  const [incomingCall, setIncomingCall] = useState<{
+    from: string;
+    type: 'audio' | 'video';
+  } | null>(null);
+  const [otherUserOnline, setOtherUserOnline] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const otherUser = currentUser === 'Андрей' ? 'Влад' : 'Андрей';
+
+  // Set online status
+  useEffect(() => {
+    const userStatusRef = ref(db, `status/${currentUser}`);
+    const otherStatusRef = ref(db, `status/${otherUser}`);
+
+    import('firebase/database').then(({ set, onDisconnect }) => {
+      set(userStatusRef, { online: true, lastSeen: Date.now() });
+      onDisconnect(userStatusRef).set({
+        online: false,
+        lastSeen: Date.now(),
+      });
+    });
+
+    onValue(otherStatusRef, (snapshot) => {
+      const data = snapshot.val();
+      setOtherUserOnline(data?.online || false);
+    });
+
+    return () => {
+      off(otherStatusRef);
+      import('firebase/database').then(({ set }) => {
+        set(userStatusRef, { online: false, lastSeen: Date.now() });
+      });
+    };
+  }, [currentUser, otherUser]);
+
+  // Listen for messages
+  useEffect(() => {
+    const messagesRef = ref(db, 'messages');
+    const messagesQuery = query(messagesRef, orderByChild('timestamp'));
+
+    onValue(messagesQuery, (snapshot) => {
+      const data = snapshot.val();
+      if (data) {
+        const messageList: Message[] = Object.entries(data).map(
+          ([id, msg]: [string, any]) => ({
+            id,
+            text: msg.text,
+            sender: msg.sender,
+            timestamp: msg.timestamp || 0,
+          })
+        );
+        messageList.sort((a, b) => a.timestamp - b.timestamp);
+        setMessages(messageList);
+      } else {
+        setMessages([]);
+      }
+    });
+
+    return () => off(messagesRef);
+  }, []);
+
+  // Listen for incoming calls
+  useEffect(() => {
+    const callRef = ref(db, `calls/${currentUser}`);
+
+    onValue(callRef, (snapshot) => {
+      const data = snapshot.val();
+      if (data && data.status === 'ringing') {
+        setIncomingCall({ from: data.from, type: data.type });
+      } else {
+        setIncomingCall(null);
+      }
+    });
+
+    return () => off(callRef);
+  }, [currentUser]);
+
+  // Auto-scroll
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const sendMessage = async () => {
+    if (!newMessage.trim()) return;
+    const messagesRef = ref(db, 'messages');
+    await push(messagesRef, {
+      text: newMessage.trim(),
+      sender: currentUser,
+      timestamp: Date.now(),
+    });
+    setNewMessage('');
+    inputRef.current?.focus();
+  };
+
+  const startCall = async (type: 'audio' | 'video') => {
+    const { set } = await import('firebase/database');
+    const callRef = ref(db, `calls/${otherUser}`);
+    await set(callRef, {
+      from: currentUser,
+      type,
+      status: 'ringing',
+      timestamp: Date.now(),
+    });
+    setCallType(type);
+    setIsCallActive(true);
+  };
+
+  const answerCall = () => {
+    if (incomingCall) {
+      setCallType(incomingCall.type);
+      setIsCallActive(true);
+      setIncomingCall(null);
+      import('firebase/database').then(({ set }) => {
+        set(ref(db, `calls/${currentUser}`), null);
+      });
+    }
+  };
+
+  const declineCall = () => {
+    import('firebase/database').then(({ set }) => {
+      set(ref(db, `calls/${currentUser}`), null);
+    });
+    setIncomingCall(null);
+  };
+
+  const endCall = () => {
+    setIsCallActive(false);
+    import('firebase/database').then(({ set }) => {
+      set(ref(db, `calls/${currentUser}`), null);
+      set(ref(db, `calls/${otherUser}`), null);
+    });
+  };
+
+  const formatTime = (timestamp: number) => {
+    const date = new Date(timestamp);
+    return date.toLocaleTimeString('ru-RU', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  if (isCallActive) {
+    return (
+      <VideoCall
+        currentUser={currentUser}
+        otherUser={otherUser}
+        callType={callType}
+        onEnd={endCall}
+      />
+    );
+  }
+
+  return (
+    <div className="h-screen-safe flex flex-col bg-[#0f0f1a]">
+      {/* Incoming call overlay */}
+      {incomingCall && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center">
+          <div className="bg-[#1a1a2e] rounded-3xl p-8 text-center max-w-sm mx-4 border border-[#2a2a4a]">
+            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#6c63ff] to-[#4834d4] flex items-center justify-center text-3xl font-bold text-white mx-auto mb-4">
+              {incomingCall.from[0]}
+            </div>
+            <h3 className="text-xl font-semibold text-white mb-1">
+              {incomingCall.from}
+            </h3>
+            <p className="text-[#a0a0b0] mb-8">
+              {incomingCall.type === 'video'
+                ? 'Видеозвонок...'
+                : 'Аудиозвонок...'}
+            </p>
+            <div className="flex justify-center gap-6">
+              <button
+                onClick={declineCall}
+                className="w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center transition-colors"
+              >
+                <Phone className="w-7 h-7 text-white rotate-[135deg]" />
+              </button>
+              <button
+                onClick={answerCall}
+                className="w-16 h-16 rounded-full bg-green-500 hover:bg-green-600 flex items-center justify-center transition-colors animate-pulse"
+              >
+                <Phone className="w-7 h-7 text-white" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="flex items-center justify-between px-3 sm:px-6 py-3 sm:py-4 bg-[#1a1a2e]/80 backdrop-blur-md border-b border-[#2a2a4a] safe-top shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="relative">
+            <div
+              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-white font-bold text-sm sm:text-base ${
+                otherUser === 'Андрей'
+                  ? 'bg-gradient-to-br from-blue-500 to-cyan-400'
+                  : 'bg-gradient-to-br from-purple-500 to-pink-400'
+              }`}
+            >
+              {otherUser[0]}
+            </div>
+            <div
+              className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#1a1a2e] ${
+                otherUserOnline ? 'bg-green-400' : 'bg-gray-500'
+              }`}
+            />
+          </div>
+          <div>
+            <h2 className="text-white font-semibold text-base">{otherUser}</h2>
+            <p className="text-xs text-[#a0a0b0]">
+              {otherUserOnline ? 'в сети' : 'не в сети'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => startCall('audio')}
+            className="p-3 sm:p-2.5 rounded-xl text-[#a0a0b0] hover:text-[#6c63ff] active:text-[#6c63ff] hover:bg-[#6c63ff]/10 active:bg-[#6c63ff]/10 transition-all"
+            title="Аудиозвонок"
+          >
+            <Phone className="w-5 h-5" />
+          </button>
+          <button
+            onClick={() => startCall('video')}
+            className="p-3 sm:p-2.5 rounded-xl text-[#a0a0b0] hover:text-[#6c63ff] active:text-[#6c63ff] hover:bg-[#6c63ff]/10 active:bg-[#6c63ff]/10 transition-all"
+            title="Видеозвонок"
+          >
+            <Video className="w-5 h-5" />
+          </button>
+          <button
+            onClick={onLogout}
+            className="p-3 sm:p-2.5 rounded-xl text-[#a0a0b0] hover:text-red-400 active:text-red-400 hover:bg-red-400/10 active:bg-red-400/10 transition-all ml-0.5 sm:ml-1"
+            title="Выйти"
+          >
+            <LogOut className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-3 sm:py-4 space-y-2 sm:space-y-3">
+        {messages.length === 0 && (
+          <div className="flex items-center justify-center h-full">
+            <div className="text-center">
+              <Smile className="w-16 h-16 text-[#2a2a4a] mx-auto mb-4" />
+              <p className="text-[#555] text-sm">
+                Начните общение — напишите первое сообщение!
+              </p>
+            </div>
+          </div>
+        )}
+
+        {messages.map((msg) => {
+          const isMine = msg.sender === currentUser;
+          return (
+            <div
+              key={msg.id}
+              className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
+            >
+              <div
+                className={`max-w-[80%] sm:max-w-[60%] rounded-2xl px-3 sm:px-4 py-2 sm:py-2.5 ${
+                  isMine
+                    ? 'bg-gradient-to-br from-[#6c63ff] to-[#5a52d5] text-white rounded-br-md'
+                    : 'bg-[#1a1a2e] text-[#e0e0e0] border border-[#2a2a4a] rounded-bl-md'
+                }`}
+              >
+                <p className="text-[14px] sm:text-[15px] leading-relaxed break-words">
+                  {msg.text}
+                </p>
+                <div
+                  className={`flex items-center gap-1 mt-1 ${
+                    isMine ? 'justify-end' : 'justify-start'
+                  }`}
+                >
+                  <span
+                    className={`text-[10px] ${
+                      isMine ? 'text-white/50' : 'text-[#555]'
+                    }`}
+                  >
+                    {formatTime(msg.timestamp)}
+                  </span>
+                  {isMine && (
+                    <CheckCheck
+                      className="w-3.5 h-3.5 text-white/50"
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Input */}
+      <div className="px-3 sm:px-6 py-3 sm:py-4 bg-[#1a1a2e]/80 backdrop-blur-md border-t border-[#2a2a4a] safe-bottom shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <input
+            ref={inputRef}
+            type="text"
+            value={newMessage}
+            onChange={(e) => setNewMessage(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
+            placeholder="Сообщение..."
+            className="flex-1 bg-[#0f0f1a] border border-[#2a2a4a] rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 text-white placeholder-[#555] focus:outline-none focus:border-[#6c63ff]/50 transition-colors text-[15px]"
+            enterKeyHint="send"
+            autoComplete="off"
+          />
+          <button
+            onClick={sendMessage}
+            disabled={!newMessage.trim()}
+            className="p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#6c63ff] to-[#4834d4] text-white hover:shadow-lg hover:shadow-[#6c63ff]/20 active:scale-95 transition-all disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
+          >
+            <Send className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -3,7 +3,14 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { db } from '@/lib/firebase';
 import { ref, set, onValue, off, push, onChildAdded, remove } from 'firebase/database';
-import { PhoneOff, Mic, MicOff, Video, VideoOff, Monitor } from 'lucide-react';
+import { PhoneOff, Mic, MicOff, Video, VideoOff } from 'lucide-react';
+
+const USER_GRADIENTS: Record<string, string> = {
+  'Андрей': 'from-blue-500 to-cyan-400',
+  'Влад': 'from-purple-500 to-pink-400',
+  'Эмиль': 'from-orange-500 to-yellow-400',
+  'Эдик': 'from-emerald-500 to-teal-400',
+};
 
 interface VideoCallProps {
   currentUser: string;
@@ -25,18 +32,30 @@ const ICE_SERVERS: RTCConfiguration = {
 export default function VideoCall({ currentUser, otherUser, callType, onEnd }: VideoCallProps) {
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(callType === 'audio');
+  const [hasVideo, setHasVideo] = useState(callType === 'video');
   const [callDuration, setCallDuration] = useState(0);
   const [connectionState, setConnectionState] = useState<string>('connecting');
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
+  const remoteStream = useRef<MediaStream>(new MediaStream());
   const peerConnection = useRef<RTCPeerConnection | null>(null);
   const localStream = useRef<MediaStream | null>(null);
   const callStartTime = useRef<number>(Date.now());
   const candidateBuffer = useRef<RTCIceCandidateInit[]>([]);
+  const iceRestartAttempts = useRef(0);
 
   const roomId = [currentUser, otherUser].sort().join('-');
+
+  // Load avatars from cache
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem('avatars');
+      if (cached) setAvatars(JSON.parse(cached));
+    } catch {}
+  }, []);
 
   const cleanup = useCallback(() => {
     if (localStream.current) {
@@ -73,10 +92,19 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
 
     const startCall = async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: callType === 'video',
-        });
+        // Try requested media, fallback to audio-only if camera denied
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: callType === 'video',
+          });
+        } catch (mediaErr: any) {
+          console.warn('Camera denied or unavailable, falling back to audio:', mediaErr);
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          setHasVideo(false);
+          setIsVideoOff(true);
+        }
 
         if (!isActive) {
           stream.getTracks().forEach(t => t.stop());
@@ -95,15 +123,24 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
           pc.addTrack(track, stream);
         });
 
+        // Use persistent remote stream — add tracks to it, never replace srcObject
         pc.ontrack = (event) => {
-          const remoteStream = event.streams[0];
-          if (!remoteStream) return;
+          const track = event.track;
+          // Remove old track of same kind if exists
+          remoteStream.current.getTracks().forEach(t => {
+            if (t.kind === track.kind) remoteStream.current.removeTrack(t);
+          });
+          remoteStream.current.addTrack(track);
 
-          if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = remoteStream;
+          if (remoteVideoRef.current && !remoteVideoRef.current.srcObject) {
+            remoteVideoRef.current.srcObject = remoteStream.current;
           }
           if (remoteAudioRef.current) {
-            remoteAudioRef.current.srcObject = remoteStream;
+            if (!remoteAudioRef.current.srcObject) {
+              remoteAudioRef.current.srcObject = remoteStream.current;
+            }
+            // Explicitly play to avoid autoplay blocks
+            remoteAudioRef.current.play().catch(() => {});
           }
         };
 
@@ -111,8 +148,19 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
           const state = pc.iceConnectionState;
           console.log('ICE state:', state);
           setConnectionState(state);
-          if (state === 'disconnected' || state === 'failed') {
+          if (state === 'disconnected') {
+            // Try ICE restart instead of ending immediately
+            if (iceRestartAttempts.current < 3) {
+              iceRestartAttempts.current++;
+              console.log('ICE restart attempt', iceRestartAttempts.current);
+              pc.restartIce();
+            }
+          }
+          if (state === 'failed') {
             handleEnd();
+          }
+          if (state === 'connected' || state === 'completed') {
+            iceRestartAttempts.current = 0;
           }
         };
 
@@ -233,12 +281,24 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
       case 'completed':
         return formatDuration(callDuration);
       case 'disconnected':
-        return 'Отключено';
+        return 'Переподключение...';
       case 'failed':
         return 'Ошибка';
       default:
         return 'Подключение...';
     }
+  };
+
+  const renderAvatar = (name: string, size: number) => {
+    const style = { width: size, height: size };
+    if (avatars[name]) {
+      return <img src={avatars[name]} alt={name} className="rounded-full object-cover" style={style} />;
+    }
+    return (
+      <div className={`rounded-full bg-gradient-to-br ${USER_GRADIENTS[name] || 'from-gray-500 to-gray-600'} flex items-center justify-center text-white font-bold animate-gradient`} style={{ ...style, fontSize: size * 0.4 }}>
+        {name[0]}
+      </div>
+    );
   };
 
   return (
@@ -248,7 +308,7 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
 
       {/* Remote video (full screen) */}
       <div className="flex-1 relative min-h-0">
-        {callType === 'video' ? (
+        {hasVideo ? (
           <video
             ref={remoteVideoRef}
             autoPlay
@@ -258,12 +318,8 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
         ) : (
           <div className="w-full h-full flex items-center justify-center">
             <div className="text-center">
-              <div className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full mx-auto mb-4 sm:mb-6 flex items-center justify-center text-4xl sm:text-5xl font-bold text-white ${
-                otherUser === 'Андрей'
-                  ? 'bg-gradient-to-br from-blue-500 to-cyan-400'
-                  : 'bg-gradient-to-br from-purple-500 to-pink-400'
-              }`}>
-                {otherUser[0]}
+              <div className="mx-auto mb-4 sm:mb-6">
+                {renderAvatar(otherUser, 112)}
               </div>
               <h2 className="text-xl sm:text-2xl font-semibold text-white mb-2">{otherUser}</h2>
               <p className="text-[#a0a0b0]">{stateLabel()}</p>
@@ -272,14 +328,14 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
         )}
 
         {/* Status overlay for video */}
-        {callType === 'video' && (
+        {hasVideo && (
           <div className="absolute top-4 sm:top-6 left-1/2 -translate-x-1/2 bg-black/50 backdrop-blur-sm rounded-full px-3 sm:px-4 py-1.5 sm:py-2 safe-top">
             <p className="text-white text-sm font-medium">{otherUser} • {stateLabel()}</p>
           </div>
         )}
 
         {/* Local video (PiP) */}
-        {callType === 'video' && (
+        {hasVideo && (
           <div className="absolute top-4 right-3 sm:top-6 sm:right-6 w-24 h-32 sm:w-36 sm:h-48 rounded-xl sm:rounded-2xl overflow-hidden border-2 border-[#2a2a4a] shadow-2xl">
             <video
               ref={localVideoRef}
@@ -290,13 +346,7 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
             />
             {isVideoOff && (
               <div className="w-full h-full bg-[#1a1a2e] flex items-center justify-center">
-                <div className={`w-12 h-12 rounded-full flex items-center justify-center text-xl font-bold text-white ${
-                  currentUser === 'Андрей'
-                    ? 'bg-gradient-to-br from-blue-500 to-cyan-400'
-                    : 'bg-gradient-to-br from-purple-500 to-pink-400'
-                }`}>
-                  {currentUser[0]}
-                </div>
+                {renderAvatar(currentUser, 48)}
               </div>
             )}
           </div>
@@ -315,7 +365,7 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
             {isMuted ? <MicOff className="w-5 h-5 sm:w-6 sm:h-6" /> : <Mic className="w-5 h-5 sm:w-6 sm:h-6" />}
           </button>
 
-          {callType === 'video' && (
+          {hasVideo && (
             <button
               onClick={toggleVideo}
               className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-all active:scale-90 ${

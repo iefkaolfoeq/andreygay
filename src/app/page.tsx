@@ -1,10 +1,22 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { db } from '@/lib/firebase';
+import { ref, onValue, off, set as fbSet, get } from 'firebase/database';
 import Login from '@/components/Login';
 import ChatList from '@/components/ChatList';
 import Chat from '@/components/Chat';
-import { MessageCircle } from 'lucide-react';
+import VideoCall from '@/components/VideoCall';
+import GroupCall from '@/components/GroupCall';
+import { MessageCircle, Phone, PhoneOff } from 'lucide-react';
+
+const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
+const USER_GRADIENTS: Record<string, string> = {
+  'Андрей': 'from-blue-500 to-cyan-400',
+  'Влад': 'from-purple-500 to-pink-400',
+  'Эмиль': 'from-orange-500 to-yellow-400',
+  'Эдик': 'from-emerald-500 to-teal-400',
+};
 
 interface ActiveChat {
   chatId: string;
@@ -12,18 +24,135 @@ interface ActiveChat {
   dmUser?: string;
 }
 
+interface IncomingCall {
+  from: string;
+  type: 'audio' | 'video';
+  isGroup?: boolean;
+}
+
 export default function Home() {
   const [currentUser, setCurrentUser] = useState<string | null>(null);
   const [activeChat, setActiveChat] = useState<ActiveChat | null>(null);
+  const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
+  const [activeCall, setActiveCall] = useState<{ target: string; type: 'audio' | 'video'; isGroup: boolean } | null>(null);
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
+
+  // Load avatars from cache
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem('avatars');
+      if (cached) setAvatars(JSON.parse(cached));
+    } catch {}
+  }, []);
+
+  // Global incoming call listener — works from ANY screen (chat list or chat)
+  useEffect(() => {
+    if (!currentUser) return;
+    const callRef = ref(db, `calls/${currentUser}`);
+    onValue(callRef, (snapshot) => {
+      const data = snapshot.val();
+      if (data && data.status === 'ringing' && !activeCall) {
+        setIncomingCall({ from: data.from, type: data.type, isGroup: data.isGroup || false });
+      } else if (!data) {
+        setIncomingCall(null);
+      }
+    });
+    return () => off(callRef);
+  }, [currentUser, activeCall]);
+
+  const answerCall = async () => {
+    if (!incomingCall || !currentUser) return;
+    fbSet(ref(db, `calls/${currentUser}`), null);
+    // Check if group call
+    const gcSnap = await get(ref(db, 'groupCall/participants'));
+    if (gcSnap.exists()) {
+      setActiveCall({ target: '', type: incomingCall.type, isGroup: true });
+    } else {
+      setActiveCall({ target: incomingCall.from, type: incomingCall.type, isGroup: false });
+    }
+    setIncomingCall(null);
+  };
+
+  const declineCall = () => {
+    if (!currentUser) return;
+    fbSet(ref(db, `calls/${currentUser}`), null);
+    setIncomingCall(null);
+  };
+
+  const endCall = () => {
+    if (!currentUser || !activeCall) return;
+    fbSet(ref(db, `calls/${currentUser}`), null);
+    if (!activeCall.isGroup && activeCall.target) {
+      fbSet(ref(db, `calls/${activeCall.target}`), null);
+    }
+    setActiveCall(null);
+  };
 
   if (!currentUser) {
     return <Login onSelect={setCurrentUser} />;
   }
 
+  // Active call — full screen overlay
+  if (activeCall) {
+    if (activeCall.isGroup) {
+      return (
+        <GroupCall
+          currentUser={currentUser}
+          callType={activeCall.type}
+          onEnd={() => setActiveCall(null)}
+        />
+      );
+    }
+    return (
+      <VideoCall
+        currentUser={currentUser}
+        otherUser={activeCall.target}
+        callType={activeCall.type}
+        onEnd={endCall}
+      />
+    );
+  }
+
+  const renderCallerAvatar = (name: string) => {
+    if (avatars[name]) {
+      return <img src={avatars[name]} alt="" className="w-full h-full object-cover" />;
+    }
+    return <span className="text-3xl font-bold text-white">{name[0]}</span>;
+  };
+
   return (
     <div className="app-layout">
-      {/* Sidebar — always rendered on desktop, hidden on mobile when chat is open */}
-      <div className="sidebar" style={activeChat ? undefined : undefined}>
+      {/* Global incoming call overlay */}
+      {incomingCall && (
+        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center">
+          <div className="glass-strong rounded-3xl p-8 text-center max-w-sm mx-4 animate-fade-in-scale">
+            <div className={`w-24 h-24 rounded-full bg-gradient-to-br ${USER_GRADIENTS[incomingCall.from] || 'from-gray-500 to-gray-600'} flex items-center justify-center mx-auto mb-5 overflow-hidden animate-pulse-glow`}>
+              {renderCallerAvatar(incomingCall.from)}
+            </div>
+            <h3 className="text-white text-xl font-bold mb-1">{incomingCall.from}</h3>
+            <p className="text-[#8888a0] text-sm mb-6">
+              {incomingCall.isGroup ? 'Групповой звонок' : (incomingCall.type === 'video' ? 'Видеозвонок' : 'Аудиозвонок')}
+            </p>
+            <div className="flex items-center justify-center gap-6">
+              <button
+                onClick={declineCall}
+                className="w-16 h-16 rounded-full bg-red-500 flex items-center justify-center hover:bg-red-600 active:scale-90 transition-all shadow-lg shadow-red-500/30"
+              >
+                <PhoneOff className="w-7 h-7 text-white" />
+              </button>
+              <button
+                onClick={answerCall}
+                className="w-16 h-16 rounded-full bg-emerald-500 flex items-center justify-center hover:bg-emerald-600 active:scale-90 transition-all shadow-lg shadow-emerald-500/30 animate-pulse-glow"
+              >
+                <Phone className="w-7 h-7 text-white" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sidebar */}
+      <div className="sidebar">
         <ChatList
           currentUser={currentUser}
           onLogout={() => { setCurrentUser(null); setActiveChat(null); }}
@@ -32,7 +161,7 @@ export default function Home() {
         />
       </div>
 
-      {/* Chat panel — shows chat or empty state */}
+      {/* Chat panel */}
       {activeChat ? (
         <div className="chat-panel">
           <Chat
@@ -41,6 +170,7 @@ export default function Home() {
             chatMode={activeChat.chatMode}
             dmUser={activeChat.dmUser}
             onBack={() => setActiveChat(null)}
+            onStartCall={(target, type, isGroup) => setActiveCall({ target, type, isGroup })}
           />
         </div>
       ) : (

@@ -17,12 +17,11 @@ import {
   Send,
   Phone,
   Video,
-  LogOut,
   Smile,
   CheckCheck,
-  Camera,
+  ArrowLeft,
+  Users,
   X,
-  Settings,
 } from 'lucide-react';
 import VideoCall from '@/components/VideoCall';
 
@@ -51,10 +50,13 @@ interface Message {
 
 interface ChatProps {
   currentUser: string;
-  onLogout: () => void;
+  chatId: string;
+  chatMode: 'group' | 'dm';
+  dmUser?: string;
+  onBack: () => void;
 }
 
-export default function Chat({ currentUser, onLogout }: ChatProps) {
+export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [isCallActive, setIsCallActive] = useState(false);
@@ -67,12 +69,10 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
   const [onlineUsers, setOnlineUsers] = useState<Record<string, boolean>>({});
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const [avatars, setAvatars] = useState<Record<string, string>>({});
-  const [showProfile, setShowProfile] = useState(false);
   const [showCallMenu, setShowCallMenu] = useState<'audio' | 'video' | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesAreaRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -185,9 +185,10 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
     }, 2000);
   }, [currentUser]);
 
-  // Listen for messages
+  // Listen for messages — path depends on chatMode
+  const msgPath = chatMode === 'group' ? 'messages' : `dm/${chatId}`;
   useEffect(() => {
-    const messagesRef = ref(db, 'messages');
+    const messagesRef = ref(db, msgPath);
     const messagesQuery = query(messagesRef, orderByChild('timestamp'));
 
     onValue(messagesQuery, (snapshot) => {
@@ -209,7 +210,7 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
     });
 
     return () => off(messagesRef);
-  }, []);
+  }, [msgPath]);
 
   // Listen for incoming calls
   useEffect(() => {
@@ -232,7 +233,7 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
 
   const sendMessage = async () => {
     if (!newMessage.trim()) return;
-    const messagesRef = ref(db, 'messages');
+    const messagesRef = ref(db, msgPath);
     await push(messagesRef, {
       text: newMessage.trim(),
       sender: currentUser,
@@ -278,30 +279,6 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
     fbSet(ref(db, `calls/${callTarget}`), null);
   };
 
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    // Resize and compress
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d')!;
-    const img = new Image();
-
-    img.onload = async () => {
-      const size = 200;
-      canvas.width = size;
-      canvas.height = size;
-      const min = Math.min(img.width, img.height);
-      const sx = (img.width - min) / 2;
-      const sy = (img.height - min) / 2;
-      ctx.drawImage(img, sx, sy, min, min, 0, 0, size, size);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
-      await fbSet(ref(db, `profiles/${currentUser}/avatar`), dataUrl);
-      setAvatars((prev) => ({ ...prev, [currentUser]: dataUrl }));
-    };
-    img.src = URL.createObjectURL(file);
-  };
-
   const formatTime = (timestamp: number) => {
     const date = new Date(timestamp);
     return date.toLocaleTimeString('ru-RU', {
@@ -335,6 +312,22 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
   const onlineCount = otherUsers.filter((u) => onlineUsers[u]).length;
   const typingNames = typingUsers;
 
+  const handleCall = (type: 'audio' | 'video') => {
+    if (chatMode === 'dm' && dmUser) {
+      startCall(dmUser, type);
+    } else {
+      setShowCallMenu(type);
+    }
+  };
+
+  // Header info
+  const headerTitle = chatMode === 'dm' ? dmUser! : 'Общий чат';
+  const headerSub = chatMode === 'dm'
+    ? (typingNames.includes(dmUser!) ? null : (onlineUsers[dmUser!] ? 'в сети' : 'не в сети'))
+    : null;
+  const dmTyping = chatMode === 'dm' && dmUser && typingNames.includes(dmUser);
+  const groupTyping = chatMode === 'group' && typingNames.length > 0;
+
   return (
     <div ref={containerRef} className="chat-container">
       {/* Incoming call overlay */}
@@ -364,7 +357,7 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
         </div>
       )}
 
-      {/* Call target picker */}
+      {/* Call target picker (group mode only) */}
       {showCallMenu && (
         <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center" onClick={() => setShowCallMenu(null)}>
           <div className="glass-strong rounded-2xl p-5 max-w-xs w-full mx-4 animate-fade-in-scale" onClick={(e) => e.stopPropagation()}>
@@ -394,58 +387,41 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
         </div>
       )}
 
-      {/* Profile / Avatar modal */}
-      {showProfile && (
-        <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center" onClick={() => setShowProfile(false)}>
-          <div className="glass-strong rounded-2xl p-6 max-w-xs w-full mx-4 animate-fade-in-scale" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-5">
-              <h3 className="text-white font-semibold text-lg">Профиль</h3>
-              <button onClick={() => setShowProfile(false)} className="text-[#8888a0] hover:text-white transition-colors">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="text-center">
-              <div className="relative inline-block mb-4">
-                {avatars[currentUser] ? (
-                  <img src={avatars[currentUser]} alt="" className="w-28 h-28 rounded-2xl object-cover ring-2 ring-[#7c6aff]/30 ring-offset-2 ring-offset-[#12121e]" />
-                ) : (
-                  <div className={`w-28 h-28 rounded-2xl bg-gradient-to-br ${USER_GRADIENTS[currentUser]} flex items-center justify-center text-white text-5xl font-bold glow-accent animate-gradient`}>
-                    {currentUser[0]}
-                  </div>
-                )}
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="absolute -bottom-2 -right-2 w-9 h-9 rounded-full bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center text-white hover:scale-110 active:scale-95 transition-transform shadow-lg shadow-[#7c6aff]/30"
-                >
-                  <Camera className="w-4 h-4" />
-                </button>
-                <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
-              </div>
-              <h4 className="text-white text-xl font-semibold">{currentUser}</h4>
-              <p className="text-[#8888a0] text-sm mt-1">Нажмите 📷 чтобы сменить аватар</p>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Header */}
-      <div className="flex items-center justify-between px-3 sm:px-6 py-3 sm:py-4 glass-strong border-b border-white/5 safe-top shrink-0 z-10">
-        <div className="flex items-center gap-3">
-          <button onClick={() => setShowProfile(true)} className="relative group">
-            {renderAvatar(currentUser, 'w-10 h-10 sm:w-11 sm:h-11')}
-            <div className="absolute inset-0 rounded-lg ring-2 ring-transparent group-hover:ring-[#7c6aff]/40 transition-all" />
+      <div className="flex items-center justify-between px-2 sm:px-6 py-3 sm:py-4 glass-strong border-b border-white/5 safe-top shrink-0 z-10">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <button onClick={onBack} className="p-2 rounded-xl text-[#8888a0] hover:text-white hover:bg-white/5 active:bg-white/10 transition-all shrink-0">
+            <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
-            <h2 className="text-white font-semibold text-base">Чат</h2>
+          <div className="relative shrink-0">
+            {chatMode === 'dm' && dmUser ? (
+              <>
+                {renderAvatar(dmUser, 'w-9 h-9 sm:w-10 sm:h-10')}
+                <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#12121e] ${onlineUsers[dmUser] ? 'bg-emerald-400 glow-green' : 'bg-gray-600'}`} />
+              </>
+            ) : (
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center animate-gradient">
+                <Users className="w-5 h-5 text-white" />
+              </div>
+            )}
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-white font-semibold text-base truncate">{headerTitle}</h2>
             <p className="text-xs text-[#8888a0] flex items-center gap-1">
-              {typingNames.length > 0 ? (
+              {dmTyping || groupTyping ? (
                 <>
-                  <span className="text-[#7c6aff]">{typingNames.join(', ')}</span>
-                  <span className="inline-flex gap-0.5 ml-0.5">
-                    <span className="typing-dot" />
-                    <span className="typing-dot" />
-                    <span className="typing-dot" />
+                  <span className="text-[#7c6aff]">
+                    {chatMode === 'dm' ? '' : typingNames.join(', ') + ' '}
                   </span>
+                  <span className="text-[#7c6aff]">печатает</span>
+                  <span className="inline-flex gap-0.5 ml-0.5">
+                    <span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" />
+                  </span>
+                </>
+              ) : chatMode === 'dm' ? (
+                <>
+                  <span className={`inline-block w-1.5 h-1.5 rounded-full ${onlineUsers[dmUser!] ? 'bg-emerald-400' : 'bg-gray-600'}`} />
+                  {headerSub}
                 </>
               ) : (
                 <>
@@ -457,24 +433,18 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
           </div>
         </div>
 
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-0.5 shrink-0">
           <button
-            onClick={() => setShowCallMenu('audio')}
+            onClick={() => handleCall('audio')}
             className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] active:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all"
           >
             <Phone className="w-5 h-5" />
           </button>
           <button
-            onClick={() => setShowCallMenu('video')}
+            onClick={() => handleCall('video')}
             className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] active:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all"
           >
             <Video className="w-5 h-5" />
-          </button>
-          <button
-            onClick={onLogout}
-            className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-red-400 active:text-red-400 hover:bg-red-400/10 active:bg-red-400/10 transition-all ml-0.5"
-          >
-            <LogOut className="w-5 h-5" />
           </button>
         </div>
       </div>

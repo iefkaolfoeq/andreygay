@@ -1,0 +1,316 @@
+'use client';
+
+import React, { useState, useEffect, useRef } from 'react';
+import { db } from '@/lib/firebase';
+import { ref, get, onValue, off, query, orderByChild, limitToLast, set as fbSet } from 'firebase/database';
+import { LogOut, Users, Camera, X } from 'lucide-react';
+
+const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
+
+const USER_GRADIENTS: Record<string, string> = {
+  'Андрей': 'from-blue-500 to-cyan-400',
+  'Влад': 'from-purple-500 to-pink-400',
+  'Эмиль': 'from-orange-500 to-yellow-400',
+  'Эдик': 'from-emerald-500 to-teal-400',
+};
+
+function getDmId(a: string, b: string) {
+  return [a, b].sort().join('_');
+}
+
+interface ChatListProps {
+  currentUser: string;
+  onLogout: () => void;
+  onOpenChat: (chatId: string, chatMode: 'group' | 'dm', dmUser?: string) => void;
+}
+
+interface LastMsg {
+  text: string;
+  sender: string;
+  timestamp: number;
+}
+
+export default function ChatList({ currentUser, onLogout, onOpenChat }: ChatListProps) {
+  const [onlineUsers, setOnlineUsers] = useState<Record<string, boolean>>({});
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
+  const [lastMessages, setLastMessages] = useState<Record<string, LastMsg | null>>({});
+  const [showProfile, setShowProfile] = useState(false);
+  const [typingUsers, setTypingUsers] = useState<Record<string, boolean>>({});
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
+
+  // Set online status
+  useEffect(() => {
+    const userStatusRef = ref(db, `status/${currentUser}`);
+    import('firebase/database').then(({ set, onDisconnect }) => {
+      set(userStatusRef, { online: true, lastSeen: Date.now() });
+      onDisconnect(userStatusRef).set({ online: false, lastSeen: Date.now() });
+    });
+
+    return () => {
+      import('firebase/database').then(({ set }) => {
+        set(ref(db, `status/${currentUser}`), { online: false, lastSeen: Date.now() });
+      });
+    };
+  }, [currentUser]);
+
+  // Listen online status
+  useEffect(() => {
+    const unsubs: (() => void)[] = [];
+    otherUsers.forEach((u) => {
+      const r = ref(db, `status/${u}`);
+      onValue(r, (snap) => {
+        const data = snap.val();
+        setOnlineUsers((prev) => ({ ...prev, [u]: data?.online || false }));
+      });
+      unsubs.push(() => off(r));
+    });
+    return () => unsubs.forEach((fn) => fn());
+  }, [currentUser]);
+
+  // Listen typing
+  useEffect(() => {
+    const unsubs: (() => void)[] = [];
+    otherUsers.forEach((u) => {
+      const r = ref(db, `typing/${u}`);
+      onValue(r, (snap) => {
+        const data = snap.val();
+        const isTyping = data && data.isTyping && Date.now() - data.timestamp < 5000;
+        setTypingUsers((prev) => ({ ...prev, [u]: isTyping }));
+      });
+      unsubs.push(() => off(r));
+    });
+    return () => unsubs.forEach((fn) => fn());
+  }, [currentUser]);
+
+  // Load avatars
+  useEffect(() => {
+    ALL_USERS.forEach(async (u) => {
+      const snap = await get(ref(db, `profiles/${u}/avatar`));
+      if (snap.exists()) {
+        setAvatars((prev) => ({ ...prev, [u]: snap.val() }));
+      }
+    });
+  }, []);
+
+  // Listen for last messages - group chat
+  useEffect(() => {
+    const messagesRef = ref(db, 'messages');
+    const q = query(messagesRef, orderByChild('timestamp'), limitToLast(1));
+    onValue(q, (snap) => {
+      const data = snap.val();
+      if (data) {
+        const entries = Object.values(data) as any[];
+        const last = entries[0];
+        setLastMessages((prev) => ({ ...prev, group: { text: last.text, sender: last.sender, timestamp: last.timestamp } }));
+      }
+    });
+    return () => off(messagesRef);
+  }, []);
+
+  // Listen for last messages - DMs
+  useEffect(() => {
+    const unsubs: (() => void)[] = [];
+    otherUsers.forEach((u) => {
+      const dmId = getDmId(currentUser, u);
+      const dmRef = ref(db, `dm/${dmId}`);
+      const q = query(dmRef, orderByChild('timestamp'), limitToLast(1));
+      onValue(q, (snap) => {
+        const data = snap.val();
+        if (data) {
+          const entries = Object.values(data) as any[];
+          const last = entries[0];
+          setLastMessages((prev) => ({ ...prev, [dmId]: { text: last.text, sender: last.sender, timestamp: last.timestamp } }));
+        }
+      });
+      unsubs.push(() => off(dmRef));
+    });
+    return () => unsubs.forEach((fn) => fn());
+  }, [currentUser]);
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+    const img = new Image();
+    img.onload = async () => {
+      const size = 200;
+      canvas.width = size;
+      canvas.height = size;
+      const min = Math.min(img.width, img.height);
+      const sx = (img.width - min) / 2;
+      const sy = (img.height - min) / 2;
+      ctx.drawImage(img, sx, sy, min, min, 0, 0, size, size);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+      await fbSet(ref(db, `profiles/${currentUser}/avatar`), dataUrl);
+      setAvatars((prev) => ({ ...prev, [currentUser]: dataUrl }));
+    };
+    img.src = URL.createObjectURL(file);
+  };
+
+  const renderAvatar = (name: string, size: string = 'w-12 h-12') => {
+    if (avatars[name]) {
+      return <img src={avatars[name]} alt={name} className={`${size} rounded-xl object-cover`} />;
+    }
+    return (
+      <div className={`${size} rounded-xl bg-gradient-to-br ${USER_GRADIENTS[name] || 'from-gray-500 to-gray-600'} flex items-center justify-center text-white font-bold animate-gradient`}>
+        {name[0]}
+      </div>
+    );
+  };
+
+  const formatTime = (timestamp: number) => {
+    const now = new Date();
+    const date = new Date(timestamp);
+    const isToday = now.toDateString() === date.toDateString();
+    if (isToday) {
+      return date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    }
+    return date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+  };
+
+  const groupLast = lastMessages['group'];
+  const anyTyping = otherUsers.some((u) => typingUsers[u]);
+
+  return (
+    <div className="chat-container">
+      {/* Profile modal */}
+      {showProfile && (
+        <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center" onClick={() => setShowProfile(false)}>
+          <div className="glass-strong rounded-2xl p-6 max-w-xs w-full mx-4 animate-fade-in-scale" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-5">
+              <h3 className="text-white font-semibold text-lg">Профиль</h3>
+              <button onClick={() => setShowProfile(false)} className="text-[#8888a0] hover:text-white transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="text-center">
+              <div className="relative inline-block mb-4">
+                {avatars[currentUser] ? (
+                  <img src={avatars[currentUser]} alt="" className="w-28 h-28 rounded-2xl object-cover ring-2 ring-[#7c6aff]/30 ring-offset-2 ring-offset-[#12121e]" />
+                ) : (
+                  <div className={`w-28 h-28 rounded-2xl bg-gradient-to-br ${USER_GRADIENTS[currentUser]} flex items-center justify-center text-white text-5xl font-bold glow-accent animate-gradient`}>
+                    {currentUser[0]}
+                  </div>
+                )}
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="absolute -bottom-2 -right-2 w-9 h-9 rounded-full bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center text-white hover:scale-110 active:scale-95 transition-transform shadow-lg shadow-[#7c6aff]/30"
+                >
+                  <Camera className="w-4 h-4" />
+                </button>
+                <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+              </div>
+              <h4 className="text-white text-xl font-semibold">{currentUser}</h4>
+              <p className="text-[#8888a0] text-sm mt-1">Нажмите 📷 чтобы сменить аватар</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 glass-strong border-b border-white/5 safe-top shrink-0 z-10">
+        <div className="flex items-center gap-3">
+          <button onClick={() => setShowProfile(true)} className="relative group">
+            {renderAvatar(currentUser, 'w-10 h-10 sm:w-11 sm:h-11')}
+            <div className="absolute inset-0 rounded-xl ring-2 ring-transparent group-hover:ring-[#7c6aff]/40 transition-all" />
+          </button>
+          <div>
+            <h1 className="text-white font-bold text-lg">Чаты</h1>
+            <p className="text-xs text-[#8888a0]">{currentUser}</p>
+          </div>
+        </div>
+        <button
+          onClick={onLogout}
+          className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-red-400 active:text-red-400 hover:bg-red-400/10 active:bg-red-400/10 transition-all"
+        >
+          <LogOut className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Chat list */}
+      <div className="flex-1 min-h-0 overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch' as any }}>
+        {/* Group chat */}
+        <button
+          onClick={() => onOpenChat('messages', 'group')}
+          className="w-full flex items-center gap-3 px-4 sm:px-6 py-3.5 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all border-b border-white/5 animate-fade-in-up"
+        >
+          <div className="relative shrink-0">
+            <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center glow-accent animate-gradient" style={{ width: 52, height: 52 }}>
+              <Users className="w-6 h-6 text-white" />
+            </div>
+          </div>
+          <div className="flex-1 min-w-0 text-left">
+            <div className="flex items-center justify-between">
+              <h3 className="text-white font-semibold text-[15px]">Общий чат</h3>
+              {groupLast && (
+                <span className="text-[11px] text-[#8888a0]">{formatTime(groupLast.timestamp)}</span>
+              )}
+            </div>
+            <p className="text-sm text-[#8888a0] truncate mt-0.5">
+              {anyTyping ? (
+                <span className="text-[#7c6aff] flex items-center gap-1">
+                  печатает
+                  <span className="inline-flex gap-0.5">
+                    <span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" />
+                  </span>
+                </span>
+              ) : groupLast ? (
+                <><span className="text-[#aaa]">{groupLast.sender}:</span> {groupLast.text}</>
+              ) : (
+                'Нет сообщений'
+              )}
+            </p>
+          </div>
+        </button>
+
+        {/* DM chats */}
+        {otherUsers.map((user, i) => {
+          const dmId = getDmId(currentUser, user);
+          const last = lastMessages[dmId];
+          const isOnline = onlineUsers[user];
+          const isTyping = typingUsers[user];
+
+          return (
+            <button
+              key={user}
+              onClick={() => onOpenChat(dmId, 'dm', user)}
+              className="w-full flex items-center gap-3 px-4 sm:px-6 py-3.5 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all border-b border-white/5 animate-fade-in-up"
+              style={{ animationDelay: `${(i + 1) * 0.05}s` }}
+            >
+              <div className="relative shrink-0">
+                {renderAvatar(user, 'w-13 h-13 sm:w-14 sm:h-14')}
+                <div className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#0a0a12] ${isOnline ? 'bg-emerald-400 glow-green' : 'bg-gray-600'}`} />
+              </div>
+              <div className="flex-1 min-w-0 text-left">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-white font-semibold text-[15px]">{user}</h3>
+                  {last && (
+                    <span className="text-[11px] text-[#8888a0]">{formatTime(last.timestamp)}</span>
+                  )}
+                </div>
+                <p className="text-sm text-[#8888a0] truncate mt-0.5">
+                  {isTyping ? (
+                    <span className="text-[#7c6aff] flex items-center gap-1">
+                      печатает
+                      <span className="inline-flex gap-0.5">
+                        <span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" />
+                      </span>
+                    </span>
+                  ) : last ? (
+                    last.sender === currentUser ? <>Вы: {last.text}</> : last.text
+                  ) : (
+                    'Нет сообщений'
+                  )}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+

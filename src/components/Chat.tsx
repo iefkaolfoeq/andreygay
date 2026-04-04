@@ -84,30 +84,39 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: 
 
   const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
 
-  // Handle mobile keyboard via visualViewport
+  // Handle mobile keyboard via visualViewport (only on mobile where chat-panel is position:fixed)
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
+    const isMobile = () => window.innerWidth <= 768;
 
     const update = () => {
       const container = containerRef.current;
-      if (!container) return;
+      if (!container || !isMobile()) return;
       container.style.height = `${vv.height}px`;
       container.style.top = `${vv.offsetTop}px`;
     };
 
+    const reset = () => {
+      const container = containerRef.current;
+      if (!container) return;
+      container.style.height = '';
+      container.style.top = '';
+    };
+
     const onResize = () => {
+      if (!isMobile()) { reset(); return; }
       update();
       requestAnimationFrame(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
       });
     };
 
-    const onScroll = () => update();
+    const onScroll = () => { if (isMobile()) update(); };
 
     vv.addEventListener('resize', onResize);
     vv.addEventListener('scroll', onScroll);
-    update();
+    if (isMobile()) update();
 
     return () => {
       vv.removeEventListener('resize', onResize);
@@ -420,7 +429,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: 
   const groupTyping = chatMode === 'group' && typingNames.length > 0;
 
   return (
-    <div ref={containerRef} className="chat-container">
+    <div ref={containerRef} className="flex flex-col h-full">
       {/* Incoming call overlay */}
       {incomingCall && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center">

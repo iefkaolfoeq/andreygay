@@ -36,6 +36,49 @@ html, body {
   overflow: hidden;
 }
 
+/* === Telegram-style two-panel layout === */
+.app-layout {
+  display: flex;
+  height: 100dvh;
+  height: 100vh; /* fallback */
+  overflow: hidden;
+  background: var(--bg-primary);
+}
+
+@supports (height: 100dvh) {
+  .app-layout { height: 100dvh; }
+}
+
+.sidebar {
+  width: 350px;
+  min-width: 350px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(124,106,255,0.08);
+  background: var(--bg-primary);
+  height: 100%;
+  overflow: hidden;
+}
+
+.chat-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-secondary);
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.chat-panel-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-secondary);
+}
+
+/* Legacy: used by VideoCall, GroupCall, Login */
 .chat-container {
   position: fixed;
   top: 0;
@@ -45,6 +88,23 @@ html, body {
   display: flex;
   flex-direction: column;
   background: var(--bg-primary);
+}
+
+/* Mobile: full-screen panels, toggled via JS */
+@media (max-width: 768px) {
+  .sidebar {
+    width: 100%;
+    min-width: 100%;
+    border-right: none;
+  }
+  .chat-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+  }
+  .app-layout {
+    flex-direction: column;
+  }
 }
 
 input, textarea {

@@ -22,6 +22,7 @@ interface ChatListProps {
   currentUser: string;
   onLogout: () => void;
   onOpenChat: (chatId: string, chatMode: 'group' | 'dm', dmUser?: string) => void;
+  activeChatId?: string | null;
 }
 
 interface LastMsg {
@@ -30,7 +31,7 @@ interface LastMsg {
   timestamp: number;
 }
 
-export default function ChatList({ currentUser, onLogout, onOpenChat }: ChatListProps) {
+export default function ChatList({ currentUser, onLogout, onOpenChat, activeChatId }: ChatListProps) {
   const [onlineUsers, setOnlineUsers] = useState<Record<string, boolean>>({});
   const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [lastMessages, setLastMessages] = useState<Record<string, LastMsg | null>>({});
@@ -162,12 +163,13 @@ export default function ChatList({ currentUser, onLogout, onOpenChat }: ChatList
     img.src = URL.createObjectURL(file);
   };
 
-  const renderAvatar = (name: string, size: string = 'w-12 h-12') => {
+  const renderAvatar = (name: string, px: number = 48) => {
+    const style = { width: px, height: px, minWidth: px, minHeight: px };
     if (avatars[name]) {
-      return <img src={avatars[name]} alt={name} className={`${size} rounded-xl object-cover`} />;
+      return <img src={avatars[name]} alt={name} className="rounded-xl object-cover" style={style} />;
     }
     return (
-      <div className={`${size} rounded-xl bg-gradient-to-br ${USER_GRADIENTS[name] || 'from-gray-500 to-gray-600'} flex items-center justify-center text-white font-bold animate-gradient`}>
+      <div className={`rounded-xl bg-gradient-to-br ${USER_GRADIENTS[name] || 'from-gray-500 to-gray-600'} flex items-center justify-center text-white font-bold animate-gradient`} style={style}>
         {name[0]}
       </div>
     );
@@ -187,7 +189,7 @@ export default function ChatList({ currentUser, onLogout, onOpenChat }: ChatList
   const anyTyping = otherUsers.some((u) => typingUsers[u]);
 
   return (
-    <div className="chat-container">
+    <div className="flex flex-col h-full">
       {/* Profile modal */}
       {showProfile && (
         <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center" onClick={() => setShowProfile(false)}>
@@ -201,7 +203,7 @@ export default function ChatList({ currentUser, onLogout, onOpenChat }: ChatList
             <div className="text-center">
               <div className="relative inline-block mb-4">
                 {avatars[currentUser] ? (
-                  <img src={avatars[currentUser]} alt="" className="w-28 h-28 rounded-2xl object-cover ring-2 ring-[#7c6aff]/30 ring-offset-2 ring-offset-[#12121e]" />
+                  <img src={avatars[currentUser]} alt="" className="rounded-2xl object-cover ring-2 ring-[#7c6aff]/30 ring-offset-2 ring-offset-[#12121e]" style={{ width: 112, height: 112 }} />
                 ) : (
                   <div className={`w-28 h-28 rounded-2xl bg-gradient-to-br ${USER_GRADIENTS[currentUser]} flex items-center justify-center text-white text-5xl font-bold glow-accent animate-gradient`}>
                     {currentUser[0]}
@@ -226,7 +228,7 @@ export default function ChatList({ currentUser, onLogout, onOpenChat }: ChatList
       <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 glass-strong border-b border-white/5 safe-top shrink-0 z-10">
         <div className="flex items-center gap-3">
           <button onClick={() => setShowProfile(true)} className="relative group">
-            {renderAvatar(currentUser, 'w-10 h-10 sm:w-11 sm:h-11')}
+            {renderAvatar(currentUser, 40)}
             <div className="absolute inset-0 rounded-xl ring-2 ring-transparent group-hover:ring-[#7c6aff]/40 transition-all" />
           </button>
           <div>
@@ -247,10 +249,10 @@ export default function ChatList({ currentUser, onLogout, onOpenChat }: ChatList
         {/* Group chat */}
         <button
           onClick={() => onOpenChat('messages', 'group')}
-          className="w-full flex items-center gap-3 px-4 sm:px-6 py-3.5 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all border-b border-white/5 animate-fade-in-up"
+          className={`w-full flex items-center gap-3 px-4 sm:px-6 py-3.5 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all border-b border-white/5 animate-fade-in-up ${activeChatId === 'messages' ? 'bg-[#7c6aff]/10' : ''}`}
         >
           <div className="relative shrink-0">
-            <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center glow-accent animate-gradient" style={{ width: 52, height: 52 }}>
+            <div className="rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center glow-accent animate-gradient" style={{ width: 50, height: 50, minWidth: 50, minHeight: 50 }}>
               <Users className="w-6 h-6 text-white" />
             </div>
           </div>
@@ -289,11 +291,11 @@ export default function ChatList({ currentUser, onLogout, onOpenChat }: ChatList
             <button
               key={user}
               onClick={() => onOpenChat(dmId, 'dm', user)}
-              className="w-full flex items-center gap-3 px-4 sm:px-6 py-3.5 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all border-b border-white/5 animate-fade-in-up"
+              className={`w-full flex items-center gap-3 px-4 sm:px-6 py-3.5 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all border-b border-white/5 animate-fade-in-up ${activeChatId === dmId ? 'bg-[#7c6aff]/10' : ''}`}
               style={{ animationDelay: `${(i + 1) * 0.05}s` }}
             >
               <div className="relative shrink-0">
-                {renderAvatar(user, 'w-13 h-13 sm:w-14 sm:h-14')}
+                {renderAvatar(user, 50)}
                 <div className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#0a0a12] ${isOnline ? 'bg-emerald-400 glow-green' : 'bg-gray-600'}`} />
               </div>
               <div className="flex-1 min-w-0 text-left">

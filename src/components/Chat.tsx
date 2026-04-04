@@ -549,6 +549,7 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
             autoComplete="off"
           />
           <button
+            onMouseDown={(e) => e.preventDefault()}
             onClick={sendMessage}
             disabled={!newMessage.trim()}
             className="p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white hover:shadow-lg hover:shadow-[#7c6aff]/25 active:scale-90 transition-all disabled:opacity-20 disabled:cursor-not-allowed shrink-0 glow-accent"

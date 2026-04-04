@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { db } from '@/lib/firebase';
 import {
   ref,
   push,
   onValue,
+  set as fbSet,
   serverTimestamp,
   query,
   orderByChild,
@@ -44,10 +45,31 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
     type: 'audio' | 'video';
   } | null>(null);
   const [otherUserOnline, setOtherUserOnline] = useState(false);
+  const [otherUserTyping, setOtherUserTyping] = useState(false);
+  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const typingTimeout = useRef<NodeJS.Timeout | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const otherUser = currentUser === 'Андрей' ? 'Влад' : 'Андрей';
+
+  // Handle mobile keyboard via visualViewport
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const onResize = () => {
+      setViewportHeight(vv.height);
+    };
+
+    vv.addEventListener('resize', onResize);
+    onResize();
+
+    return () => {
+      vv.removeEventListener('resize', onResize);
+    };
+  }, []);
 
   // Set online status
   useEffect(() => {
@@ -74,6 +96,31 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
       });
     };
   }, [currentUser, otherUser]);
+
+  // Listen for typing status
+  useEffect(() => {
+    const typingRef = ref(db, `typing/${otherUser}`);
+    onValue(typingRef, (snapshot) => {
+      const data = snapshot.val();
+      if (data && data.isTyping && Date.now() - data.timestamp < 5000) {
+        setOtherUserTyping(true);
+      } else {
+        setOtherUserTyping(false);
+      }
+    });
+    return () => off(typingRef);
+  }, [otherUser]);
+
+  // Send typing status
+  const handleTyping = useCallback(() => {
+    const typingRef = ref(db, `typing/${currentUser}`);
+    fbSet(typingRef, { isTyping: true, timestamp: Date.now() });
+
+    if (typingTimeout.current) clearTimeout(typingTimeout.current);
+    typingTimeout.current = setTimeout(() => {
+      fbSet(typingRef, { isTyping: false, timestamp: Date.now() });
+    }, 2000);
+  }, [currentUser]);
 
   // Listen for messages
   useEffect(() => {
@@ -131,13 +178,15 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
       timestamp: Date.now(),
     });
     setNewMessage('');
+    // Clear typing
+    fbSet(ref(db, `typing/${currentUser}`), { isTyping: false, timestamp: Date.now() });
+    if (typingTimeout.current) clearTimeout(typingTimeout.current);
     inputRef.current?.focus();
   };
 
   const startCall = async (type: 'audio' | 'video') => {
-    const { set } = await import('firebase/database');
     const callRef = ref(db, `calls/${otherUser}`);
-    await set(callRef, {
+    await fbSet(callRef, {
       from: currentUser,
       type,
       status: 'ringing',
@@ -152,25 +201,19 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
       setCallType(incomingCall.type);
       setIsCallActive(true);
       setIncomingCall(null);
-      import('firebase/database').then(({ set }) => {
-        set(ref(db, `calls/${currentUser}`), null);
-      });
+      fbSet(ref(db, `calls/${currentUser}`), null);
     }
   };
 
   const declineCall = () => {
-    import('firebase/database').then(({ set }) => {
-      set(ref(db, `calls/${currentUser}`), null);
-    });
+    fbSet(ref(db, `calls/${currentUser}`), null);
     setIncomingCall(null);
   };
 
   const endCall = () => {
     setIsCallActive(false);
-    import('firebase/database').then(({ set }) => {
-      set(ref(db, `calls/${currentUser}`), null);
-      set(ref(db, `calls/${otherUser}`), null);
-    });
+    fbSet(ref(db, `calls/${currentUser}`), null);
+    fbSet(ref(db, `calls/${otherUser}`), null);
   };
 
   const formatTime = (timestamp: number) => {
@@ -192,8 +235,16 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
     );
   }
 
+  const containerStyle = viewportHeight
+    ? { height: `${viewportHeight}px` }
+    : {};
+
   return (
-    <div className="h-screen-safe bg-[#0f0f1a]">
+    <div
+      ref={containerRef}
+      className="flex flex-col bg-[#0f0f1a] h-screen-safe"
+      style={containerStyle}
+    >
       {/* Incoming call overlay */}
       {incomingCall && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center">
@@ -249,7 +300,13 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
           <div>
             <h2 className="text-white font-semibold text-base">{otherUser}</h2>
             <p className="text-xs text-[#a0a0b0]">
-              {otherUserOnline ? 'в сети' : 'не в сети'}
+              {otherUserTyping ? (
+                <span className="text-[#6c63ff]">печатает...</span>
+              ) : otherUserOnline ? (
+                'в сети'
+              ) : (
+                'не в сети'
+              )}
             </p>
           </div>
         </div>
@@ -335,16 +392,19 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
       </div>
 
       {/* Input */}
-      <div className="px-3 sm:px-6 py-3 sm:py-4 bg-[#1a1a2e]/80 backdrop-blur-md border-t border-[#2a2a4a] safe-bottom shrink-0">
+      <div className="px-3 sm:px-6 py-2 sm:py-3 bg-[#1a1a2e]/80 backdrop-blur-md border-t border-[#2a2a4a] shrink-0">
         <div className="flex items-center gap-2 sm:gap-3">
           <input
             ref={inputRef}
             type="text"
             value={newMessage}
-            onChange={(e) => setNewMessage(e.target.value)}
+            onChange={(e) => {
+              setNewMessage(e.target.value);
+              if (e.target.value.trim()) handleTyping();
+            }}
             onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
             placeholder="Сообщение..."
-            className="flex-1 bg-[#0f0f1a] border border-[#2a2a4a] rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 text-white placeholder-[#555] focus:outline-none focus:border-[#6c63ff]/50 transition-colors text-[15px]"
+            className="flex-1 bg-[#0f0f1a] border border-[#2a2a4a] rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 text-white placeholder-[#555] focus:outline-none focus:border-[#6c63ff]/50 transition-colors text-[16px]"
             enterKeyHint="send"
             autoComplete="off"
           />

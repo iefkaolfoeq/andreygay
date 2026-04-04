@@ -46,29 +46,64 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
   } | null>(null);
   const [otherUserOnline, setOtherUserOnline] = useState(false);
   const [otherUserTyping, setOtherUserTyping] = useState(false);
-  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesAreaRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const otherUser = currentUser === 'Андрей' ? 'Влад' : 'Андрей';
 
-  // Handle mobile keyboard via visualViewport
+  // Handle mobile keyboard via visualViewport — position:fixed container
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
 
+    const update = () => {
+      const container = containerRef.current;
+      if (!container) return;
+      // Set container height to visual viewport height
+      container.style.height = `${vv.height}px`;
+      // Offset top so it sticks to the visible area (keyboard pushes viewport up on iOS)
+      container.style.top = `${vv.offsetTop}px`;
+    };
+
     const onResize = () => {
-      setViewportHeight(vv.height);
+      update();
+      // Scroll messages to bottom when keyboard opens
+      requestAnimationFrame(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      });
+    };
+
+    const onScroll = () => {
+      update();
     };
 
     vv.addEventListener('resize', onResize);
-    onResize();
+    vv.addEventListener('scroll', onScroll);
+    update();
 
     return () => {
       vv.removeEventListener('resize', onResize);
+      vv.removeEventListener('scroll', onScroll);
     };
+  }, []);
+
+  // Scroll to input on focus (mobile)
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+
+    const onFocus = () => {
+      // Small delay to wait for keyboard to finish opening
+      setTimeout(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      }, 300);
+    };
+
+    input.addEventListener('focus', onFocus);
+    return () => input.removeEventListener('focus', onFocus);
   }, []);
 
   // Set online status
@@ -178,7 +213,6 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
       timestamp: Date.now(),
     });
     setNewMessage('');
-    // Clear typing
     fbSet(ref(db, `typing/${currentUser}`), { isTyping: false, timestamp: Date.now() });
     if (typingTimeout.current) clearTimeout(typingTimeout.current);
     inputRef.current?.focus();
@@ -235,15 +269,10 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
     );
   }
 
-  const containerStyle = viewportHeight
-    ? { height: `${viewportHeight}px` }
-    : {};
-
   return (
     <div
       ref={containerRef}
-      className="flex flex-col bg-[#0f0f1a] h-screen-safe"
-      style={containerStyle}
+      className="chat-container"
     >
       {/* Incoming call overlay */}
       {incomingCall && (
@@ -279,7 +308,7 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between px-3 sm:px-6 py-3 sm:py-4 bg-[#1a1a2e]/80 backdrop-blur-md border-b border-[#2a2a4a] safe-top shrink-0">
+      <div className="flex items-center justify-between px-3 sm:px-6 py-3 sm:py-4 bg-[#1a1a2e] border-b border-[#2a2a4a] safe-top shrink-0 z-10">
         <div className="flex items-center gap-3">
           <div className="relative">
             <div
@@ -337,7 +366,11 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
       </div>
 
       {/* Messages */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-3 sm:py-4 space-y-2 sm:space-y-3">
+      <div
+        ref={messagesAreaRef}
+        className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-3 sm:py-4 space-y-2 sm:space-y-3"
+        style={{ WebkitOverflowScrolling: 'touch' }}
+      >
         {messages.length === 0 && (
           <div className="flex items-center justify-center h-full">
             <div className="text-center">
@@ -392,7 +425,7 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
       </div>
 
       {/* Input */}
-      <div className="px-3 sm:px-6 py-2 sm:py-3 bg-[#1a1a2e]/80 backdrop-blur-md border-t border-[#2a2a4a] shrink-0">
+      <div className="px-3 sm:px-6 py-2 sm:py-3 bg-[#1a1a2e] border-t border-[#2a2a4a] shrink-0 safe-bottom z-10">
         <div className="flex items-center gap-2 sm:gap-3">
           <input
             ref={inputRef}

@@ -242,7 +242,7 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
   };
 
   return (
-    <div className="h-screen-safe bg-[#0a0a14] relative safe-top">
+    <div className="chat-container bg-[#0a0a14] safe-top">
       {/* Hidden audio element — always plays remote audio */}
       <audio ref={remoteAudioRef} autoPlay playsInline />
 

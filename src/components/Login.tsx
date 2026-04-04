@@ -13,6 +13,7 @@ const USERS = [
   { name: 'Андрей', gradient: 'from-blue-500 to-cyan-400', letter: 'А', emoji: '🔵' },
   { name: 'Влад', gradient: 'from-purple-500 to-pink-400', letter: 'В', emoji: '🟣' },
   { name: 'Эмиль', gradient: 'from-orange-500 to-yellow-400', letter: 'Э', emoji: '🟠' },
+  { name: 'Эдик', gradient: 'from-emerald-500 to-teal-400', letter: 'Э', emoji: '🟢' },
 ];
 
 function FloatingOrbs() {

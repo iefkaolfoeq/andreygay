@@ -26,18 +26,20 @@ import {
 } from 'lucide-react';
 import VideoCall from '@/components/VideoCall';
 
-const ALL_USERS = ['Андрей', 'Влад', 'Эмиль'];
+const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
 
 const USER_GRADIENTS: Record<string, string> = {
   'Андрей': 'from-blue-500 to-cyan-400',
   'Влад': 'from-purple-500 to-pink-400',
   'Эмиль': 'from-orange-500 to-yellow-400',
+  'Эдик': 'from-emerald-500 to-teal-400',
 };
 
 const USER_COLORS: Record<string, string> = {
   'Андрей': 'text-cyan-400',
   'Влад': 'text-pink-400',
   'Эмиль': 'text-yellow-400',
+  'Эдик': 'text-teal-400',
 };
 
 interface Message {

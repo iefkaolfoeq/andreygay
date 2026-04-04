@@ -193,7 +193,7 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
   }
 
   return (
-    <div className="h-screen-safe flex flex-col bg-[#0f0f1a]">
+    <div className="h-screen-safe bg-[#0f0f1a]">
       {/* Incoming call overlay */}
       {incomingCall && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center">

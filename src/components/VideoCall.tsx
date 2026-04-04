@@ -213,7 +213,7 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
   };
 
   return (
-    <div className="h-screen-safe bg-[#0a0a14] flex flex-col relative overflow-hidden safe-top">
+    <div className="h-screen-safe bg-[#0a0a14] relative safe-top">
       {/* Remote video (full screen) */}
       <div className="flex-1 relative min-h-0">
         {callType === 'video' ? (

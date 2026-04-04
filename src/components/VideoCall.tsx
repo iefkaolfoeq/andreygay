@@ -12,11 +12,13 @@ interface VideoCallProps {
   onEnd: () => void;
 }
 
-const ICE_SERVERS = {
+const ICE_SERVERS: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun3.l.google.com:19302' },
+    { urls: 'stun:stun4.l.google.com:19302' },
   ],
 };
 
@@ -28,9 +30,11 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const peerConnection = useRef<RTCPeerConnection | null>(null);
   const localStream = useRef<MediaStream | null>(null);
   const callStartTime = useRef<number>(Date.now());
+  const candidateBuffer = useRef<RTCIceCandidateInit[]>([]);
 
   const roomId = [currentUser, otherUser].sort().join('-');
 
@@ -55,6 +59,17 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
 
   useEffect(() => {
     let isActive = true;
+
+    const flushCandidates = async (pc: RTCPeerConnection) => {
+      while (candidateBuffer.current.length > 0) {
+        const c = candidateBuffer.current.shift()!;
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(c));
+        } catch (e) {
+          console.warn('Failed to add buffered candidate:', e);
+        }
+      }
+    };
 
     const startCall = async () => {
       try {
@@ -81,19 +96,27 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
         });
 
         pc.ontrack = (event) => {
-          if (remoteVideoRef.current && event.streams[0]) {
-            remoteVideoRef.current.srcObject = event.streams[0];
+          const remoteStream = event.streams[0];
+          if (!remoteStream) return;
+
+          if (remoteVideoRef.current) {
+            remoteVideoRef.current.srcObject = remoteStream;
+          }
+          if (remoteAudioRef.current) {
+            remoteAudioRef.current.srcObject = remoteStream;
           }
         };
 
         pc.oniceconnectionstatechange = () => {
-          setConnectionState(pc.iceConnectionState);
-          if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+          const state = pc.iceConnectionState;
+          console.log('ICE state:', state);
+          setConnectionState(state);
+          if (state === 'disconnected' || state === 'failed') {
             handleEnd();
           }
         };
 
-        // ICE candidates
+        // Send our ICE candidates to Firebase
         const candidatesRef = ref(db, `rooms/${roomId}/candidates/${currentUser}`);
         pc.onicecandidate = (event) => {
           if (event.candidate) {
@@ -101,20 +124,21 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
           }
         };
 
-        // Listen for remote candidates
+        // Listen for remote ICE candidates — buffer if remote description not set yet
         const remoteCandidatesRef = ref(db, `rooms/${roomId}/candidates/${otherUser}`);
         onChildAdded(remoteCandidatesRef, (snapshot) => {
           const candidate = snapshot.val();
-          if (candidate && pc.remoteDescription) {
-            pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(console.error);
+          if (!candidate) return;
+          if (pc.remoteDescription) {
+            pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(console.warn);
+          } else {
+            candidateBuffer.current.push(candidate);
           }
         });
 
         // Signaling
         const offerRef = ref(db, `rooms/${roomId}/offer`);
         const answerRef = ref(db, `rooms/${roomId}/answer`);
-
-        // Check if we should create offer or wait for one
         const isInitiator = currentUser < otherUser;
 
         if (isInitiator) {
@@ -123,30 +147,35 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
           await set(offerRef, {
             type: offer.type,
             sdp: offer.sdp,
-            from: currentUser,
           });
 
           onValue(answerRef, async (snapshot) => {
             const data = snapshot.val();
             if (data && data.sdp && !pc.currentRemoteDescription) {
-              await pc.setRemoteDescription(new RTCSessionDescription(data));
-              // Add buffered candidates
-              const remoteCandSnap = ref(db, `rooms/${roomId}/candidates/${otherUser}`);
-              onValue(remoteCandSnap, () => {}, { onlyOnce: true });
+              try {
+                await pc.setRemoteDescription(new RTCSessionDescription(data));
+                await flushCandidates(pc);
+              } catch (e) {
+                console.error('Error setting remote description:', e);
+              }
             }
           });
         } else {
           onValue(offerRef, async (snapshot) => {
             const data = snapshot.val();
             if (data && data.sdp && !pc.currentRemoteDescription) {
-              await pc.setRemoteDescription(new RTCSessionDescription(data));
-              const answer = await pc.createAnswer();
-              await pc.setLocalDescription(answer);
-              await set(answerRef, {
-                type: answer.type,
-                sdp: answer.sdp,
-                from: currentUser,
-              });
+              try {
+                await pc.setRemoteDescription(new RTCSessionDescription(data));
+                await flushCandidates(pc);
+                const answer = await pc.createAnswer();
+                await pc.setLocalDescription(answer);
+                await set(answerRef, {
+                  type: answer.type,
+                  sdp: answer.sdp,
+                });
+              } catch (e) {
+                console.error('Error in answer flow:', e);
+              }
             }
           });
         }
@@ -214,6 +243,9 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
 
   return (
     <div className="h-screen-safe bg-[#0a0a14] relative safe-top">
+      {/* Hidden audio element — always plays remote audio */}
+      <audio ref={remoteAudioRef} autoPlay playsInline />
+
       {/* Remote video (full screen) */}
       <div className="flex-1 relative min-h-0">
         {callType === 'video' ? (

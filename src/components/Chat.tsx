@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import VideoCall from '@/components/VideoCall';
+import GroupCall from '@/components/GroupCall';
 
 const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
 
@@ -70,6 +71,11 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: 
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [showCallMenu, setShowCallMenu] = useState<'audio' | 'video' | null>(null);
+  const [isGroupCall, setIsGroupCall] = useState(false);
+  const [groupCallActive, setGroupCallActive] = useState(false);
+  const [groupCallParticipants, setGroupCallParticipants] = useState<string[]>([]);
+  const [groupCallType, setGroupCallType] = useState<'audio' | 'video'>('audio');
+  const [soloEndMsg, setSoloEndMsg] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesAreaRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -220,7 +226,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: 
     return () => off(messagesRef);
   }, [msgPath]);
 
-  // Listen for incoming calls
+  // Listen for incoming calls (DM)
   useEffect(() => {
     const callRef = ref(db, `calls/${currentUser}`);
     onValue(callRef, (snapshot) => {
@@ -233,6 +239,25 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: 
     });
     return () => off(callRef);
   }, [currentUser]);
+
+  // Listen for active group call (show join banner in group chat)
+  useEffect(() => {
+    if (chatMode !== 'group') return;
+    const gcRef = ref(db, 'groupCall');
+    onValue(gcRef, (snap) => {
+      const data = snap.val();
+      if (data && data.participants) {
+        const parts = Object.keys(data.participants);
+        setGroupCallActive(true);
+        setGroupCallParticipants(parts);
+        setGroupCallType(data.type || 'audio');
+      } else {
+        setGroupCallActive(false);
+        setGroupCallParticipants([]);
+      }
+    });
+    return () => off(gcRef);
+  }, [chatMode]);
 
   // Auto-scroll
   useEffect(() => {
@@ -266,13 +291,23 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: 
     setShowCallMenu(null);
   };
 
-  const answerCall = () => {
-    if (incomingCall) {
+  const answerCall = async () => {
+    if (!incomingCall) return;
+    fbSet(ref(db, `calls/${currentUser}`), null);
+    // Check if this is a group call invite
+    const gcSnap = await get(ref(db, 'groupCall/participants'));
+    if (gcSnap.exists()) {
+      // Group call is active — join it
+      setCallType(incomingCall.type);
+      setIsGroupCall(true);
+      setIsCallActive(true);
+      setIncomingCall(null);
+    } else {
+      // Regular DM call
       setCallTarget(incomingCall.from);
       setCallType(incomingCall.type);
       setIsCallActive(true);
       setIncomingCall(null);
-      fbSet(ref(db, `calls/${currentUser}`), null);
     }
   };
 
@@ -283,8 +318,44 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: 
 
   const endCall = () => {
     setIsCallActive(false);
+    setIsGroupCall(false);
     fbSet(ref(db, `calls/${currentUser}`), null);
     fbSet(ref(db, `calls/${callTarget}`), null);
+  };
+
+  const startGroupCall = async (type: 'audio' | 'video') => {
+    // Create group call in Firebase and notify all other users
+    await fbSet(ref(db, 'groupCall/type'), type);
+    await fbSet(ref(db, `groupCall/participants/${currentUser}`), true);
+    await fbSet(ref(db, 'groupCall/startedAt'), Date.now());
+    // Ring all other users
+    for (const u of otherUsers) {
+      await fbSet(ref(db, `calls/${u}`), {
+        from: currentUser,
+        type,
+        status: 'ringing',
+        isGroup: true,
+        timestamp: Date.now(),
+      });
+    }
+    setCallType(type);
+    setIsGroupCall(true);
+    setIsCallActive(true);
+  };
+
+  const joinGroupCall = () => {
+    setCallType(groupCallType);
+    setIsGroupCall(true);
+    setIsCallActive(true);
+  };
+
+  const endGroupCall = (reason?: string) => {
+    setIsCallActive(false);
+    setIsGroupCall(false);
+    if (reason) {
+      setSoloEndMsg(reason);
+      setTimeout(() => setSoloEndMsg(null), 5000);
+    }
   };
 
   const formatTime = (timestamp: number) => {
@@ -307,6 +378,15 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: 
   };
 
   if (isCallActive) {
+    if (isGroupCall) {
+      return (
+        <GroupCall
+          currentUser={currentUser}
+          callType={callType}
+          onEnd={endGroupCall}
+        />
+      );
+    }
     return (
       <VideoCall
         currentUser={currentUser}
@@ -323,6 +403,9 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: 
   const handleCall = (type: 'audio' | 'video') => {
     if (chatMode === 'dm' && dmUser) {
       startCall(dmUser, type);
+    } else if (chatMode === 'group') {
+      // In group chat: start group call (rings everyone)
+      startGroupCall(type);
     } else {
       setShowCallMenu(type);
     }
@@ -456,6 +539,36 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: 
           </button>
         </div>
       </div>
+
+      {/* Join group call banner */}
+      {chatMode === 'group' && groupCallActive && !isCallActive && !groupCallParticipants.includes(currentUser) && (
+        <div className="px-3 sm:px-6 py-2 shrink-0 z-10">
+          <button
+            onClick={joinGroupCall}
+            className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gradient-to-r from-[#7c6aff]/20 to-[#ff6ab0]/20 border border-[#7c6aff]/30 hover:border-[#7c6aff]/50 transition-all animate-fade-in-up"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-500 flex items-center justify-center animate-pulse-glow">
+                <Phone className="w-5 h-5 text-white" />
+              </div>
+              <div className="text-left">
+                <p className="text-white text-sm font-semibold">Групповой звонок</p>
+                <p className="text-[#8888a0] text-xs">{groupCallParticipants.join(', ')} — {groupCallParticipants.length} чел.</p>
+              </div>
+            </div>
+            <span className="text-emerald-400 text-sm font-semibold">Присоединиться</span>
+          </button>
+        </div>
+      )}
+
+      {/* Solo end message */}
+      {soloEndMsg && (
+        <div className="px-3 sm:px-6 py-2 shrink-0 z-10">
+          <div className="px-4 py-3 rounded-xl bg-yellow-500/10 border border-yellow-500/20 animate-fade-in-up">
+            <p className="text-yellow-400 text-sm">😴 {soloEndMsg}</p>
+          </div>
+        </div>
+      )}
 
       {/* Messages */}
       <div

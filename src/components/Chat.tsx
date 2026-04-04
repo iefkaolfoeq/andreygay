@@ -331,17 +331,15 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
   }
 
   const onlineCount = otherUsers.filter((u) => onlineUsers[u]).length;
-  const typingText = typingUsers.length > 0
-    ? typingUsers.join(' и ') + (typingUsers.length === 1 ? ' печатает...' : ' печатают...')
-    : null;
+  const typingNames = typingUsers;
 
   return (
     <div ref={containerRef} className="chat-container">
       {/* Incoming call overlay */}
       {incomingCall && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center">
-          <div className="bg-[#1a1a2e] rounded-3xl p-8 text-center max-w-sm mx-4 border border-[#2a2a4a]">
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#6c63ff] to-[#4834d4] flex items-center justify-center mx-auto mb-4 overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center">
+          <div className="glass-strong rounded-3xl p-8 text-center max-w-sm mx-4 animate-fade-in-scale">
+            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center mx-auto mb-5 overflow-hidden animate-pulse-glow animate-gradient">
               {avatars[incomingCall.from] ? (
                 <img src={avatars[incomingCall.from]} alt="" className="w-full h-full object-cover" />
               ) : (
@@ -349,14 +347,14 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
               )}
             </div>
             <h3 className="text-xl font-semibold text-white mb-1">{incomingCall.from}</h3>
-            <p className="text-[#a0a0b0] mb-8">
-              {incomingCall.type === 'video' ? 'Видеозвонок...' : 'Аудиозвонок...'}
+            <p className="text-[#8888a0] mb-8">
+              {incomingCall.type === 'video' ? '📹 Видеозвонок...' : '📞 Аудиозвонок...'}
             </p>
             <div className="flex justify-center gap-6">
-              <button onClick={declineCall} className="w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center transition-colors">
+              <button onClick={declineCall} className="w-16 h-16 rounded-full bg-gradient-to-br from-red-500 to-red-600 flex items-center justify-center transition-all hover:scale-105 active:scale-95 shadow-lg shadow-red-500/30">
                 <Phone className="w-7 h-7 text-white rotate-[135deg]" />
               </button>
-              <button onClick={answerCall} className="w-16 h-16 rounded-full bg-green-500 hover:bg-green-600 flex items-center justify-center transition-colors animate-pulse">
+              <button onClick={answerCall} className="w-16 h-16 rounded-full bg-gradient-to-br from-green-400 to-emerald-500 flex items-center justify-center transition-all hover:scale-105 active:scale-95 animate-pulse-glow shadow-lg shadow-green-500/30">
                 <Phone className="w-7 h-7 text-white" />
               </button>
             </div>
@@ -366,22 +364,26 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
 
       {/* Call target picker */}
       {showCallMenu && (
-        <div className="fixed inset-0 z-40 bg-black/60 flex items-center justify-center" onClick={() => setShowCallMenu(null)}>
-          <div className="bg-[#1a1a2e] rounded-2xl p-5 max-w-xs w-full mx-4 border border-[#2a2a4a]" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center" onClick={() => setShowCallMenu(null)}>
+          <div className="glass-strong rounded-2xl p-5 max-w-xs w-full mx-4 animate-fade-in-scale" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-white font-semibold mb-4 text-center">
-              {showCallMenu === 'video' ? 'Видеозвонок' : 'Аудиозвонок'} — кому?
+              {showCallMenu === 'video' ? '📹 Видеозвонок' : '📞 Аудиозвонок'}
             </h3>
             <div className="space-y-2">
-              {otherUsers.map((u) => (
+              {otherUsers.map((u, i) => (
                 <button
                   key={u}
                   onClick={() => startCall(u, showCallMenu)}
-                  className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-[#2a2a4a]/50 active:bg-[#2a2a4a] transition-colors"
+                  className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-white/5 active:bg-white/10 transition-all animate-fade-in-up"
+                  style={{ animationDelay: `${i * 0.05}s` }}
                 >
-                  {renderAvatar(u, 'w-10 h-10')}
-                  <div className="text-left">
+                  <div className="relative">
+                    {renderAvatar(u, 'w-11 h-11')}
+                    <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#12121e] ${onlineUsers[u] ? 'bg-emerald-400 glow-green' : 'bg-gray-600'}`} />
+                  </div>
+                  <div className="text-left flex-1">
                     <div className="text-white font-medium">{u}</div>
-                    <div className="text-xs text-[#a0a0b0]">{onlineUsers[u] ? 'в сети' : 'не в сети'}</div>
+                    <div className="text-xs text-[#8888a0]">{onlineUsers[u] ? 'в сети' : 'не в сети'}</div>
                   </div>
                 </button>
               ))}
@@ -392,78 +394,83 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
 
       {/* Profile / Avatar modal */}
       {showProfile && (
-        <div className="fixed inset-0 z-40 bg-black/60 flex items-center justify-center" onClick={() => setShowProfile(false)}>
-          <div className="bg-[#1a1a2e] rounded-2xl p-6 max-w-xs w-full mx-4 border border-[#2a2a4a]" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center" onClick={() => setShowProfile(false)}>
+          <div className="glass-strong rounded-2xl p-6 max-w-xs w-full mx-4 animate-fade-in-scale" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-5">
-              <h3 className="text-white font-semibold">Профиль</h3>
-              <button onClick={() => setShowProfile(false)} className="text-[#a0a0b0] hover:text-white">
+              <h3 className="text-white font-semibold text-lg">Профиль</h3>
+              <button onClick={() => setShowProfile(false)} className="text-[#8888a0] hover:text-white transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="text-center">
               <div className="relative inline-block mb-4">
                 {avatars[currentUser] ? (
-                  <img src={avatars[currentUser]} alt="" className="w-24 h-24 rounded-2xl object-cover" />
+                  <img src={avatars[currentUser]} alt="" className="w-28 h-28 rounded-2xl object-cover ring-2 ring-[#7c6aff]/30 ring-offset-2 ring-offset-[#12121e]" />
                 ) : (
-                  <div className={`w-24 h-24 rounded-2xl bg-gradient-to-br ${USER_GRADIENTS[currentUser]} flex items-center justify-center text-white text-4xl font-bold`}>
+                  <div className={`w-28 h-28 rounded-2xl bg-gradient-to-br ${USER_GRADIENTS[currentUser]} flex items-center justify-center text-white text-5xl font-bold glow-accent animate-gradient`}>
                     {currentUser[0]}
                   </div>
                 )}
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-[#6c63ff] flex items-center justify-center text-white hover:bg-[#5a52d5] transition-colors"
+                  className="absolute -bottom-2 -right-2 w-9 h-9 rounded-full bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center text-white hover:scale-110 active:scale-95 transition-transform shadow-lg shadow-[#7c6aff]/30"
                 >
                   <Camera className="w-4 h-4" />
                 </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleAvatarUpload}
-                />
+                <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
               </div>
-              <h4 className="text-white text-lg font-semibold">{currentUser}</h4>
-              <p className="text-[#a0a0b0] text-sm mt-1">Нажмите на камеру чтобы сменить аватар</p>
+              <h4 className="text-white text-xl font-semibold">{currentUser}</h4>
+              <p className="text-[#8888a0] text-sm mt-1">Нажмите 📷 чтобы сменить аватар</p>
             </div>
           </div>
         </div>
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between px-3 sm:px-6 py-3 sm:py-4 bg-[#1a1a2e] border-b border-[#2a2a4a] safe-top shrink-0 z-10">
+      <div className="flex items-center justify-between px-3 sm:px-6 py-3 sm:py-4 glass-strong border-b border-white/5 safe-top shrink-0 z-10">
         <div className="flex items-center gap-3">
-          <button onClick={() => setShowProfile(true)} className="relative">
+          <button onClick={() => setShowProfile(true)} className="relative group">
             {renderAvatar(currentUser, 'w-10 h-10 sm:w-11 sm:h-11')}
+            <div className="absolute inset-0 rounded-lg ring-2 ring-transparent group-hover:ring-[#7c6aff]/40 transition-all" />
           </button>
           <div>
             <h2 className="text-white font-semibold text-base">Чат</h2>
-            <p className="text-xs text-[#a0a0b0]">
-              {typingText ? (
-                <span className="text-[#6c63ff]">{typingText}</span>
+            <p className="text-xs text-[#8888a0] flex items-center gap-1">
+              {typingNames.length > 0 ? (
+                <>
+                  <span className="text-[#7c6aff]">{typingNames.join(', ')}</span>
+                  <span className="inline-flex gap-0.5 ml-0.5">
+                    <span className="typing-dot" />
+                    <span className="typing-dot" />
+                    <span className="typing-dot" />
+                  </span>
+                </>
               ) : (
-                `${onlineCount} из ${otherUsers.length} в сети`
+                <>
+                  <span className={`inline-block w-1.5 h-1.5 rounded-full ${onlineCount > 0 ? 'bg-emerald-400' : 'bg-gray-600'}`} />
+                  {onlineCount} из {otherUsers.length} в сети
+                </>
               )}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
           <button
             onClick={() => setShowCallMenu('audio')}
-            className="p-3 sm:p-2.5 rounded-xl text-[#a0a0b0] hover:text-[#6c63ff] active:text-[#6c63ff] hover:bg-[#6c63ff]/10 active:bg-[#6c63ff]/10 transition-all"
+            className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] active:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all"
           >
             <Phone className="w-5 h-5" />
           </button>
           <button
             onClick={() => setShowCallMenu('video')}
-            className="p-3 sm:p-2.5 rounded-xl text-[#a0a0b0] hover:text-[#6c63ff] active:text-[#6c63ff] hover:bg-[#6c63ff]/10 active:bg-[#6c63ff]/10 transition-all"
+            className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] active:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all"
           >
             <Video className="w-5 h-5" />
           </button>
           <button
             onClick={onLogout}
-            className="p-3 sm:p-2.5 rounded-xl text-[#a0a0b0] hover:text-red-400 active:text-red-400 hover:bg-red-400/10 active:bg-red-400/10 transition-all ml-0.5 sm:ml-1"
+            className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-red-400 active:text-red-400 hover:bg-red-400/10 active:bg-red-400/10 transition-all ml-0.5"
           >
             <LogOut className="w-5 h-5" />
           </button>
@@ -473,14 +480,16 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
       {/* Messages */}
       <div
         ref={messagesAreaRef}
-        className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-3 sm:py-4 space-y-2 sm:space-y-3"
+        className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-3 sm:py-4 space-y-1.5 sm:space-y-2"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
         {messages.length === 0 && (
-          <div className="flex items-center justify-center h-full">
+          <div className="flex items-center justify-center h-full animate-fade-in-up">
             <div className="text-center">
-              <Smile className="w-16 h-16 text-[#2a2a4a] mx-auto mb-4" />
-              <p className="text-[#555] text-sm">Начните общение — напишите первое сообщение!</p>
+              <div className="w-20 h-20 rounded-full bg-[#12121e] flex items-center justify-center mx-auto mb-4 animate-float">
+                <Smile className="w-10 h-10 text-[#333]" />
+              </div>
+              <p className="text-[#444] text-sm">Начните общение — напишите первое сообщение!</p>
             </div>
           </div>
         )}
@@ -488,31 +497,32 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
         {messages.map((msg, idx) => {
           const isMine = msg.sender === currentUser;
           const showSender = !isMine && (idx === 0 || messages[idx - 1].sender !== msg.sender);
+          const showAvatar = !isMine && (idx === messages.length - 1 || messages[idx + 1].sender !== msg.sender);
           return (
-            <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
+            <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'} ${isMine ? 'msg-mine' : 'msg-other'}`}>
               {!isMine && (
                 <div className="w-7 shrink-0 mr-2 self-end">
-                  {(idx === messages.length - 1 || messages[idx + 1].sender !== msg.sender) && renderAvatar(msg.sender, 'w-7 h-7')}
+                  {showAvatar && renderAvatar(msg.sender, 'w-7 h-7')}
                 </div>
               )}
               <div
-                className={`max-w-[75%] sm:max-w-[60%] rounded-2xl px-3 sm:px-4 py-2 sm:py-2.5 ${
+                className={`max-w-[75%] sm:max-w-[60%] rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 ${
                   isMine
-                    ? 'bg-gradient-to-br from-[#6c63ff] to-[#5a52d5] text-white rounded-br-md'
-                    : 'bg-[#1a1a2e] text-[#e0e0e0] border border-[#2a2a4a] rounded-bl-md'
+                    ? 'bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white rounded-br-sm shadow-lg shadow-[#7c6aff]/10'
+                    : 'bg-[#12121e] text-[#eaeaef] border border-[#1e1e30] rounded-bl-sm'
                 }`}
               >
                 {showSender && (
-                  <p className={`text-[11px] font-semibold mb-0.5 ${USER_COLORS[msg.sender] || 'text-[#6c63ff]'}`}>
+                  <p className={`text-[11px] font-bold mb-0.5 ${USER_COLORS[msg.sender] || 'text-[#7c6aff]'}`}>
                     {msg.sender}
                   </p>
                 )}
                 <p className="text-[14px] sm:text-[15px] leading-relaxed break-words">{msg.text}</p>
                 <div className={`flex items-center gap-1 mt-1 ${isMine ? 'justify-end' : 'justify-start'}`}>
-                  <span className={`text-[10px] ${isMine ? 'text-white/50' : 'text-[#555]'}`}>
+                  <span className={`text-[10px] ${isMine ? 'text-white/40' : 'text-[#555]'}`}>
                     {formatTime(msg.timestamp)}
                   </span>
-                  {isMine && <CheckCheck className="w-3.5 h-3.5 text-white/50" />}
+                  {isMine && <CheckCheck className="w-3.5 h-3.5 text-white/40" />}
                 </div>
               </div>
             </div>
@@ -522,7 +532,7 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
       </div>
 
       {/* Input */}
-      <div className="px-3 sm:px-6 py-2 sm:py-3 bg-[#1a1a2e] border-t border-[#2a2a4a] shrink-0 safe-bottom z-10">
+      <div className="px-3 sm:px-6 py-2.5 sm:py-3 glass-strong border-t border-white/5 shrink-0 safe-bottom z-10">
         <div className="flex items-center gap-2 sm:gap-3">
           <input
             ref={inputRef}
@@ -534,14 +544,14 @@ export default function Chat({ currentUser, onLogout }: ChatProps) {
             }}
             onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
             placeholder="Сообщение..."
-            className="flex-1 bg-[#0f0f1a] border border-[#2a2a4a] rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 text-white placeholder-[#555] focus:outline-none focus:border-[#6c63ff]/50 transition-colors text-[16px]"
+            className="flex-1 bg-[#0a0a12] border border-[#1e1e30] rounded-xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-white placeholder-[#444] focus:outline-none focus:border-[#7c6aff]/40 focus:shadow-[0_0_0_3px_rgba(124,106,255,0.08)] transition-all text-[16px]"
             enterKeyHint="send"
             autoComplete="off"
           />
           <button
             onClick={sendMessage}
             disabled={!newMessage.trim()}
-            className="p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#6c63ff] to-[#4834d4] text-white hover:shadow-lg hover:shadow-[#6c63ff]/20 active:scale-95 transition-all disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
+            className="p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white hover:shadow-lg hover:shadow-[#7c6aff]/25 active:scale-90 transition-all disabled:opacity-20 disabled:cursor-not-allowed shrink-0 glow-accent"
           >
             <Send className="w-5 h-5" />
           </button>

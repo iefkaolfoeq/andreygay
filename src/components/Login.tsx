@@ -51,10 +51,20 @@ export default function Login({ onSelect }: LoginProps) {
   const [shake, setShake] = useState(false);
 
   useEffect(() => {
+    // Instant load from cache
+    try {
+      const cached = localStorage.getItem('avatars');
+      if (cached) setAvatars(JSON.parse(cached));
+    } catch {}
+    // Then refresh from Firebase
     USERS.forEach(async (u) => {
       const snap = await get(ref(db, `profiles/${u.name}/avatar`));
       if (snap.exists()) {
-        setAvatars((prev) => ({ ...prev, [u.name]: snap.val() }));
+        setAvatars((prev) => {
+          const next = { ...prev, [u.name]: snap.val() };
+          try { localStorage.setItem('avatars', JSON.stringify(next)); } catch {}
+          return next;
+        });
       }
     });
   }, []);

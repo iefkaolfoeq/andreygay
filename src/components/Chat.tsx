@@ -166,12 +166,20 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack }: 
     return () => unsubs.forEach((fn) => fn());
   }, [currentUser]);
 
-  // Load avatars
+  // Load avatars — instant from cache, then refresh from Firebase
   useEffect(() => {
+    try {
+      const cached = localStorage.getItem('avatars');
+      if (cached) setAvatars(JSON.parse(cached));
+    } catch {}
     ALL_USERS.forEach(async (u) => {
       const snap = await get(ref(db, `profiles/${u}/avatar`));
       if (snap.exists()) {
-        setAvatars((prev) => ({ ...prev, [u]: snap.val() }));
+        setAvatars((prev) => {
+          const next = { ...prev, [u]: snap.val() };
+          try { localStorage.setItem('avatars', JSON.stringify(next)); } catch {}
+          return next;
+        });
       }
     });
   }, []);

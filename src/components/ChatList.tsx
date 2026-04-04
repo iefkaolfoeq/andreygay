@@ -84,12 +84,20 @@ export default function ChatList({ currentUser, onLogout, onOpenChat }: ChatList
     return () => unsubs.forEach((fn) => fn());
   }, [currentUser]);
 
-  // Load avatars
+  // Load avatars — instant from cache, then refresh from Firebase
   useEffect(() => {
+    try {
+      const cached = localStorage.getItem('avatars');
+      if (cached) setAvatars(JSON.parse(cached));
+    } catch {}
     ALL_USERS.forEach(async (u) => {
       const snap = await get(ref(db, `profiles/${u}/avatar`));
       if (snap.exists()) {
-        setAvatars((prev) => ({ ...prev, [u]: snap.val() }));
+        setAvatars((prev) => {
+          const next = { ...prev, [u]: snap.val() };
+          try { localStorage.setItem('avatars', JSON.stringify(next)); } catch {}
+          return next;
+        });
       }
     });
   }, []);
@@ -145,7 +153,11 @@ export default function ChatList({ currentUser, onLogout, onOpenChat }: ChatList
       ctx.drawImage(img, sx, sy, min, min, 0, 0, size, size);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
       await fbSet(ref(db, `profiles/${currentUser}/avatar`), dataUrl);
-      setAvatars((prev) => ({ ...prev, [currentUser]: dataUrl }));
+      setAvatars((prev) => {
+        const next = { ...prev, [currentUser]: dataUrl };
+        try { localStorage.setItem('avatars', JSON.stringify(next)); } catch {}
+        return next;
+      });
     };
     img.src = URL.createObjectURL(file);
   };

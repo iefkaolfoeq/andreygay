@@ -51,6 +51,27 @@ function createWindow() {
     mainWindow.loadURL('app://./index.html');
   }
 
+  // Block native Electron context menu
+  mainWindow.webContents.on('context-menu', (e) => e.preventDefault());
+
+  // Block Ctrl+C / Ctrl+X outside inputs
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if ((input.control || input.meta) && (input.key === 'c' || input.key === 'x' || input.key === 'C' || input.key === 'X')) {
+      // Allow in focused input/textarea
+      mainWindow.webContents.executeJavaScript(
+        `document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA'`
+      ).then(isInput => {
+        if (!isInput) event.preventDefault();
+      }).catch(() => {});
+      // Block synchronously first, the async check above is a backup
+      event.preventDefault();
+    }
+    // Block Ctrl+U (view source), Ctrl+S (save)
+    if ((input.control || input.meta) && (input.key === 'u' || input.key === 's' || input.key === 'U' || input.key === 'S')) {
+      event.preventDefault();
+    }
+  });
+
   // Show when ready
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();

@@ -99,8 +99,14 @@ html, body {
   }
   .chat-panel {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 100%;
+    height: 100dvh;
     z-index: 30;
+    display: flex;
+    flex-direction: column;
   }
   .app-layout {
     flex-direction: column;

@@ -89,57 +89,17 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
   const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
 
-  // Handle mobile keyboard via visualViewport (only on mobile where chat-panel is position:fixed)
+  // Scroll to bottom when keyboard opens (mobile)
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const isMobile = () => window.innerWidth <= 768;
-
-    const update = () => {
-      const container = containerRef.current;
-      if (!container || !isMobile()) return;
-      container.style.height = `${vv.height}px`;
-      container.style.top = `${vv.offsetTop}px`;
-    };
-
-    const reset = () => {
-      const container = containerRef.current;
-      if (!container) return;
-      container.style.height = '';
-      container.style.top = '';
-    };
-
     const onResize = () => {
-      if (!isMobile()) { reset(); return; }
-      update();
       requestAnimationFrame(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
       });
     };
-
-    const onScroll = () => { if (isMobile()) update(); };
-
     vv.addEventListener('resize', onResize);
-    vv.addEventListener('scroll', onScroll);
-    if (isMobile()) update();
-
-    return () => {
-      vv.removeEventListener('resize', onResize);
-      vv.removeEventListener('scroll', onScroll);
-    };
-  }, []);
-
-  // Scroll to input on focus (mobile)
-  useEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    const onFocus = () => {
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
-      }, 300);
-    };
-    input.addEventListener('focus', onFocus);
-    return () => input.removeEventListener('focus', onFocus);
+    return () => vv.removeEventListener('resize', onResize);
   }, []);
 
   // Set online status + listen all users

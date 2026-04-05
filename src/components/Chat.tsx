@@ -26,6 +26,7 @@ import {
   Trash2,
   Plus,
   Mic,
+  Sparkles,
 } from 'lucide-react';
 
 const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
@@ -64,6 +65,53 @@ const EMOJI_LIST = [
 
 const REACTION_EMOJIS = ['👍','❤️','😂','🔥','😢','👎','💯','😡'];
 const EMOJI_PANEL_H = 300;
+const AI_NAME = 'ИИ Помощник';
+
+function getAIResponse(msg: string): string {
+  const l = msg.toLowerCase().trim();
+  const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
+
+  if (/^(привет|здравствуй|хай|хэй|йо|салам|даров|здаров)/.test(l))
+    return pick(['Привет! 👋 Чем могу помочь?', 'Здравствуй! Рад тебя видеть 😊', 'Привет-привет! Что нового? ✨']);
+  if (/как (дела|жизнь|ты|сам|поживаешь)/.test(l))
+    return pick(['Отлично! Я же ИИ — у меня всегда всё хорошо 😎', 'Прекрасно! Готов помочь!', 'Супер! Чем займёмся? 🚀']);
+  if (/кто ты|что ты/.test(l))
+    return 'Я ИИ-помощник этого мессенджера! 🤖 Могу поболтать, рассказать шутку или помочь разобраться.';
+  if (/анекдот|шутк|прикол|рассмеш|смешн/.test(l))
+    return pick([
+      'Почему программист путает Хэллоуин и Рождество? Потому что Oct 31 = Dec 25 🎃😂',
+      'Что сказал 0 числу 8? «Классный у тебя пояс!» 😄',
+      '— Алло, это прачечная?\n— Нет, это программисты.\n— А почему так грязно? 💻😅',
+      'Заходит программист в бар, заказывает 1 пиво, потом 2, потом 4, потом 8… Бармен: «Знай свой лимит!» 🍺',
+      'Жена программиста: «Сходи в магазин, купи батон. Если будут яйца — возьми десяток». Он принёс 10 батонов 🥖',
+    ]);
+  if (/спасибо|благодар/.test(l))
+    return pick(['Пожалуйста! Обращайся 😊', 'Всегда рад помочь! ✨', 'Не за что! 🤝']);
+  if (/помощь|помоги|что умеешь|команд/.test(l))
+    return 'Я могу:\n• 💬 Поболтать\n• 😂 Рассказать анекдот\n• 🎲 Кинуть кубик (напиши «кубик»)\n• ⏰ Сказать время\n• 🪙 Подбросить монетку\n• ✨ Подбодрить тебя\n\nПросто напиши!';
+  if (/кубик|dice|рандом/.test(l))
+    return `🎲 Выпало: ${Math.floor(Math.random() * 6) + 1}!`;
+  if (/монет|coin/.test(l))
+    return pick(['🪙 Орёл!', '🪙 Решка!']);
+  if (/врем|час|время/.test(l))
+    return `Сейчас ${new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })} ⏰`;
+  if (/погод/.test(l))
+    return 'Я не могу проверить погоду, но надеюсь за окном солнечно! ☀️';
+  if (/люб|love/.test(l))
+    return pick(['Я тоже тебя люблю! 💜', 'Ты чудесный человек! ❤️', 'Love is in the air! 💕']);
+  if (/скучно|заняться/.test(l))
+    return pick(['Попроси меня рассказать анекдот! 😂', 'Давай поиграем — напиши «кубик» 🎲', 'А давай просто поболтаем? 💬']);
+  if (/пока|до свид|бай/.test(l))
+    return pick(['Пока-пока! 👋 Буду ждать тебя!', 'До встречи! ✨', 'Удачи! Заходи ещё 😊']);
+
+  return pick([
+    'Интересный вопрос! 🤔 Давай подумаем вместе.',
+    'Хм, я пока не знаю как на это ответить, но я учусь! 📚',
+    'Напиши «помощь» чтобы узнать что я умею 😊',
+    'Круто! Расскажи подробнее? 🧐',
+    'Запомню! А чем ещё могу помочь? ✨',
+  ]);
+}
 
 interface ChatProps {
   currentUser: string;
@@ -187,6 +235,21 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     });
     return () => unsubs.forEach((fn) => fn());
   }, [currentUser]);
+
+  // AI typing listener
+  useEffect(() => {
+    if (dmUser !== AI_NAME) return;
+    const r = ref(db, `typing/${AI_NAME}`);
+    onValue(r, (snap) => {
+      const data = snap.val();
+      const isTyping = data && data.isTyping && Date.now() - data.timestamp < 5000;
+      setTypingUsers(prev => {
+        const without = prev.filter(n => n !== AI_NAME);
+        return isTyping ? [...without, AI_NAME] : without;
+      });
+    });
+    return () => off(r);
+  }, [dmUser]);
 
   // Load avatars — instant from cache, then refresh from Firebase
   useEffect(() => {
@@ -313,11 +376,13 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     if (previewImage) payload.image = previewImage;
     if (replyTo) payload.replyTo = { id: replyTo.id, text: replyTo.text, sender: replyTo.sender, image: replyTo.image || null };
     await push(messagesRef, payload);
+    const sentText = newMessage.trim();
     setNewMessage('');
     setPreviewImage(null);
     setReplyTo(null);
     setShowEmojiPicker(false);
     fbSet(ref(db, `typing/${currentUser}`), { isTyping: false, timestamp: Date.now() });
+    if (dmUser === AI_NAME && sentText) generateAIResponse(sentText);
     if (typingTimeout.current) clearTimeout(typingTimeout.current);
     if (inputRef.current) {
       inputRef.current.style.height = 'auto';
@@ -443,6 +508,15 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     if (recordingIntervalRef.current) { clearInterval(recordingIntervalRef.current); recordingIntervalRef.current = null; }
   };
 
+  // AI response generator
+  const generateAIResponse = async (userMsg: string) => {
+    await fbSet(ref(db, `typing/${AI_NAME}`), { isTyping: true, timestamp: Date.now() });
+    await new Promise(r => setTimeout(r, 800 + Math.random() * 1200));
+    const response = getAIResponse(userMsg);
+    await push(ref(db, msgPath), { sender: AI_NAME, text: response, timestamp: Date.now() });
+    await fbSet(ref(db, `typing/${AI_NAME}`), { isTyping: false, timestamp: Date.now() });
+  };
+
   // Auto-resize textarea
   const autoResize = useCallback(() => {
     const ta = inputRef.current;
@@ -494,6 +568,13 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   };
 
   const renderAvatar = (name: string, size: string = 'w-8 h-8') => {
+    if (name === AI_NAME) {
+      return (
+        <div className={`${size} rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center`}>
+          <Sparkles className="w-4 h-4 text-white" />
+        </div>
+      );
+    }
     if (avatars[name]) {
       return <img src={avatars[name]} alt={name} className={`${size} rounded-lg object-cover`} />;
     }
@@ -518,7 +599,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   // Header info
   const headerTitle = chatMode === 'dm' ? dmUser! : 'Общий чат';
   const headerSub = chatMode === 'dm'
-    ? (typingNames.includes(dmUser!) ? null : (onlineUsers[dmUser!] ? 'в сети' : 'не в сети'))
+    ? (typingNames.includes(dmUser!) ? null : (dmUser === AI_NAME ? 'бот' : (onlineUsers[dmUser!] ? 'в сети' : 'не в сети')))
     : null;
   const dmTyping = chatMode === 'dm' && dmUser && typingNames.includes(dmUser);
   const groupTyping = chatMode === 'group' && typingNames.length > 0;
@@ -535,7 +616,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
             {chatMode === 'dm' && dmUser ? (
               <>
                 {renderAvatar(dmUser, 'w-9 h-9 sm:w-10 sm:h-10')}
-                <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#12121e] ${onlineUsers[dmUser] ? 'bg-emerald-400 glow-green' : 'bg-gray-600'}`} />
+                <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#12121e] ${dmUser === AI_NAME || onlineUsers[dmUser] ? 'bg-emerald-400 glow-green' : 'bg-gray-600'}`} />
               </>
             ) : (
               <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center animate-gradient">
@@ -558,7 +639,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
                 </>
               ) : chatMode === 'dm' ? (
                 <>
-                  <span className={`inline-block w-1.5 h-1.5 rounded-full ${onlineUsers[dmUser!] ? 'bg-emerald-400' : 'bg-gray-600'}`} />
+                  <span className={`inline-block w-1.5 h-1.5 rounded-full ${dmUser === AI_NAME || onlineUsers[dmUser!] ? 'bg-emerald-400' : 'bg-gray-600'}`} />
                   {headerSub}
                 </>
               ) : (

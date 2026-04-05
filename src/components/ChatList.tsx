@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { ref, get, onValue, off, query, orderByChild, limitToLast, set as fbSet } from 'firebase/database';
-import { LogOut, Users, Camera, X } from 'lucide-react';
+import { LogOut, Users, Camera, X, Sparkles } from 'lucide-react';
 
 const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
 
@@ -117,6 +117,22 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
     });
     return () => off(messagesRef);
   }, []);
+
+  // Listen for AI last message
+  useEffect(() => {
+    const aiId = `ai_${currentUser}`;
+    const aiRef = ref(db, `dm/${aiId}`);
+    const q2 = query(aiRef, orderByChild('timestamp'), limitToLast(1));
+    onValue(q2, (snap) => {
+      const data = snap.val();
+      if (data) {
+        const entries = Object.values(data) as any[];
+        const last = entries[0];
+        setLastMessages((prev) => ({ ...prev, [aiId]: { text: last.text || (last.audio ? '🎤 Голосовое' : ''), sender: last.sender, timestamp: last.timestamp } }));
+      }
+    });
+    return () => off(aiRef);
+  }, [currentUser]);
 
   // Listen for last messages - DMs
   useEffect(() => {
@@ -279,6 +295,39 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
             </p>
           </div>
         </button>
+
+        {/* AI Assistant */}
+        {(() => {
+          const aiId = `ai_${currentUser}`;
+          const aiLast = lastMessages[aiId];
+          return (
+            <button
+              onClick={() => onOpenChat(aiId, 'dm', 'ИИ Помощник')}
+              className={`w-full flex items-center gap-3 px-4 sm:px-6 py-3.5 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all border-b border-white/5 animate-fade-in-up ${activeChatId === aiId ? 'bg-[#7c6aff]/10' : ''}`}
+              style={{ animationDelay: '0.05s' }}
+            >
+              <div className="relative shrink-0">
+                <div className="rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center animate-gradient" style={{ width: 50, height: 50, minWidth: 50, minHeight: 50 }}>
+                  <Sparkles className="w-6 h-6 text-white" />
+                </div>
+                <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#0a0a12] bg-emerald-400 glow-green" />
+              </div>
+              <div className="flex-1 min-w-0 text-left">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-white font-semibold text-[15px]">ИИ Помощник ✨</h3>
+                  {aiLast && <span className="text-[11px] text-[#8888a0]">{formatTime(aiLast.timestamp)}</span>}
+                </div>
+                <p className="text-sm text-[#8888a0] truncate mt-0.5">
+                  {aiLast ? (
+                    <>{aiLast.sender === currentUser ? 'Вы: ' : ''}{aiLast.text}</>
+                  ) : (
+                    'Спроси меня что-нибудь! 🤖'
+                  )}
+                </p>
+              </div>
+            </button>
+          );
+        })()}
 
         {/* DM chats */}
         {otherUsers.map((user, i) => {

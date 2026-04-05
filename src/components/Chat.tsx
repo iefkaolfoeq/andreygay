@@ -276,6 +276,13 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  // Scroll to bottom when emoji picker opens
+  useEffect(() => {
+    if (showEmojiPicker) {
+      setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+    }
+  }, [showEmojiPicker]);
+
   const sendMessage = async () => {
     if (!newMessage.trim() && !previewImage) return;
     const messagesRef = ref(db, msgPath);
@@ -330,7 +337,6 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
   const insertEmoji = (emoji: string) => {
     setNewMessage((prev) => prev + emoji);
-    inputRef.current?.focus();
   };
 
   const doStartCall = async (target: string, type: 'audio' | 'video', isGroup: boolean) => {
@@ -589,40 +595,6 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Emoji picker */}
-      {showEmojiPicker && (
-        <div className="px-3 sm:px-6 shrink-0 z-10">
-          <div className="glass-strong rounded-xl border border-white/10 p-3 mb-1 animate-fade-in-scale">
-            <div className="grid grid-cols-8 sm:grid-cols-10 gap-1">
-              {EMOJI_LIST.map((emoji) => (
-                <button
-                  key={emoji}
-                  onClick={() => insertEmoji(emoji)}
-                  className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-110 transition-all text-xl"
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Image preview */}
-      {previewImage && (
-        <div className="px-3 sm:px-6 shrink-0 z-10">
-          <div className="relative inline-block mb-1">
-            <img src={previewImage} alt="" className="h-24 rounded-xl object-cover border border-white/10" />
-            <button
-              onClick={() => setPreviewImage(null)}
-              className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-500 flex items-center justify-center text-white hover:bg-red-600 transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Fullscreen image viewer */}
       {fullscreenImg && (
         <div
@@ -644,46 +616,84 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
         </div>
       )}
 
-      {/* Input */}
-      <div className="px-3 sm:px-6 py-2.5 sm:py-3 glass-strong border-t border-white/5 shrink-0 safe-bottom z-10">
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <button
-            onClick={() => imageInputRef.current?.click()}
-            className="p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all shrink-0"
-          >
-            <ImageIcon className="w-5 h-5" />
-          </button>
-          <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-          <button
-            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-            className={`p-2.5 rounded-xl transition-all shrink-0 ${showEmojiPicker ? 'text-[#7c6aff] bg-[#7c6aff]/10' : 'text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10'}`}
-          >
-            <Smile className="w-5 h-5" />
-          </button>
-          <input
-            ref={inputRef}
-            type="text"
-            value={newMessage}
-            onChange={(e) => {
-              setNewMessage(e.target.value);
-              if (e.target.value.trim()) handleTyping();
-            }}
-            onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
-            placeholder="Сообщение..."
-            className="flex-1 bg-[#0a0a12] border border-[#1e1e30] rounded-xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-white placeholder-[#444] focus:outline-none focus:border-[#7c6aff]/40 focus:shadow-[0_0_0_3px_rgba(124,106,255,0.08)] transition-all text-[16px] min-w-0"
-            enterKeyHint="send"
-            autoComplete="off"
-            onFocus={() => setShowEmojiPicker(false)}
-          />
-          <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={sendMessage}
-            disabled={!newMessage.trim() && !previewImage}
-            className="p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white hover:shadow-lg hover:shadow-[#7c6aff]/25 active:scale-90 transition-all disabled:opacity-20 disabled:cursor-not-allowed shrink-0 glow-accent"
-          >
-            <Send className="w-5 h-5" />
-          </button>
+      {/* Footer: image preview + input + emoji picker — single shrink-0 block */}
+      <div className="shrink-0 z-20">
+        {/* Image preview */}
+        {previewImage && (
+          <div className="px-3 sm:px-6 pt-2">
+            <div className="relative inline-block">
+              <img src={previewImage} alt="" className="h-20 rounded-xl object-cover border border-white/10" />
+              <button
+                onClick={() => setPreviewImage(null)}
+                className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-500 flex items-center justify-center text-white hover:bg-red-600 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Input row */}
+        <div className="px-3 sm:px-6 py-2 sm:py-2.5 glass-strong border-t border-white/5">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              onClick={() => imageInputRef.current?.click()}
+              className="p-2 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all shrink-0"
+            >
+              <ImageIcon className="w-5 h-5" />
+            </button>
+            <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+            <button
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { setShowEmojiPicker(!showEmojiPicker); setReactionMsgId(null); }}
+              className={`p-2 sm:p-2.5 rounded-xl transition-all shrink-0 ${showEmojiPicker ? 'text-[#7c6aff] bg-[#7c6aff]/10' : 'text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10'}`}
+            >
+              <Smile className="w-5 h-5" />
+            </button>
+            <input
+              ref={inputRef}
+              type="text"
+              value={newMessage}
+              onChange={(e) => {
+                setNewMessage(e.target.value);
+                if (e.target.value.trim()) handleTyping();
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
+              placeholder="Сообщение..."
+              className="flex-1 bg-[#0a0a12] border border-[#1e1e30] rounded-xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-white placeholder-[#444] focus:outline-none focus:border-[#7c6aff]/40 focus:shadow-[0_0_0_3px_rgba(124,106,255,0.08)] transition-all text-[16px] min-w-0"
+              enterKeyHint="send"
+              autoComplete="off"
+            />
+            <button
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={sendMessage}
+              disabled={!newMessage.trim() && !previewImage}
+              className="p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white hover:shadow-lg hover:shadow-[#7c6aff]/25 active:scale-90 transition-all disabled:opacity-20 disabled:cursor-not-allowed shrink-0 glow-accent"
+            >
+              <Send className="w-5 h-5" />
+            </button>
+          </div>
         </div>
+
+        {/* Emoji picker — below input, part of footer block */}
+        {showEmojiPicker && (
+          <div className="px-3 sm:px-6 pb-2 sm:pb-3 bg-[#0a0a14] safe-bottom">
+            <div className="rounded-xl border border-white/10 bg-[#12121e] p-2 max-h-[200px] overflow-y-auto">
+              <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">
+                {EMOJI_LIST.map((emoji) => (
+                  <button
+                    key={emoji}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => insertEmoji(emoji)}
+                    className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-110 transition-all text-xl"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

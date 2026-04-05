@@ -22,6 +22,10 @@ import {
   Users,
   ImageIcon,
   X,
+  Reply,
+  Trash2,
+  Plus,
+  Mic,
 } from 'lucide-react';
 
 const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
@@ -47,6 +51,8 @@ interface Message {
   timestamp: number;
   image?: string;
   reactions?: Record<string, string[]>;
+  replyTo?: { id: string; text: string; sender: string; image?: string };
+  audio?: string;
 }
 
 const EMOJI_LIST = [
@@ -81,6 +87,11 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   const [reactionMsgId, setReactionMsgId] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [fullscreenImg, setFullscreenImg] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; msgId: string; isMine: boolean } | null>(null);
+  const [showAllReactions, setShowAllReactions] = useState(false);
+  const [replyTo, setReplyTo] = useState<{ id: string; text: string; sender: string; image?: string } | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
   const kbOpenRef = useRef(false);
   const emojiOpenRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -89,6 +100,10 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const longPressTimer = useRef<NodeJS.Timeout | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
 
@@ -226,6 +241,8 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
               timestamp: msg.timestamp || 0,
               image: msg.image,
               reactions,
+              replyTo: msg.replyTo || undefined,
+              audio: msg.audio || undefined,
             };
           }
         );
@@ -294,9 +311,11 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     };
     if (newMessage.trim()) payload.text = newMessage.trim();
     if (previewImage) payload.image = previewImage;
+    if (replyTo) payload.replyTo = { id: replyTo.id, text: replyTo.text, sender: replyTo.sender, image: replyTo.image || null };
     await push(messagesRef, payload);
     setNewMessage('');
     setPreviewImage(null);
+    setReplyTo(null);
     setShowEmojiPicker(false);
     fbSet(ref(db, `typing/${currentUser}`), { isTyping: false, timestamp: Date.now() });
     if (typingTimeout.current) clearTimeout(typingTimeout.current);
@@ -342,6 +361,86 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
   const insertEmoji = (emoji: string) => {
     setNewMessage((prev) => prev + emoji);
+  };
+
+  // Context menu handlers
+  const openCtxMenu = (x: number, y: number, msgId: string, isMine: boolean) => {
+    setContextMenu({ x: Math.min(x, window.innerWidth - 260), y: Math.min(y, window.innerHeight - 320), msgId, isMine });
+    setShowAllReactions(false);
+    setReactionMsgId(null);
+  };
+
+  const handleMsgContext = (e: React.MouseEvent, msgId: string, isMine: boolean) => {
+    e.preventDefault();
+    openCtxMenu(e.clientX, e.clientY, msgId, isMine);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent, msgId: string, isMine: boolean) => {
+    const t = e.touches[0];
+    longPressTimer.current = setTimeout(() => {
+      if (navigator.vibrate) navigator.vibrate(30);
+      openCtxMenu(t.clientX, t.clientY, msgId, isMine);
+    }, 400);
+  };
+
+  const cancelLongPress = () => {
+    if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
+  };
+
+  const handleReplyTo = (msg: Message) => {
+    setReplyTo({ id: msg.id, text: msg.text, sender: msg.sender, image: msg.image });
+    setContextMenu(null);
+    inputRef.current?.focus();
+  };
+
+  const handleDeleteMsg = async (msgId: string) => {
+    await fbSet(ref(db, `${msgPath}/${msgId}`), null);
+    setContextMenu(null);
+  };
+
+  // Voice recording
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunksRef.current.push(e.data); };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onloadend = async () => {
+          const base64 = reader.result as string;
+          const messagesRef = ref(db, msgPath);
+          const p: any = { sender: currentUser, timestamp: Date.now(), audio: base64 };
+          if (replyTo) { p.replyTo = { id: replyTo.id, text: replyTo.text, sender: replyTo.sender }; setReplyTo(null); }
+          await push(messagesRef, p);
+        };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+      setRecordingTime(0);
+      recordingIntervalRef.current = setInterval(() => setRecordingTime(t => t + 1), 1000);
+    } catch (err) { console.error('Mic error:', err); }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') mediaRecorderRef.current.stop();
+    setIsRecording(false);
+    if (recordingIntervalRef.current) { clearInterval(recordingIntervalRef.current); recordingIntervalRef.current = null; }
+  };
+
+  const cancelRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.ondataavailable = null;
+      mediaRecorderRef.current.onstop = () => { mediaRecorderRef.current!.stream.getTracks().forEach(t => t.stop()); };
+      mediaRecorderRef.current.stop();
+    }
+    setIsRecording(false);
+    setRecordingTime(0);
+    if (recordingIntervalRef.current) { clearInterval(recordingIntervalRef.current); recordingIntervalRef.current = null; }
   };
 
   // Auto-resize textarea
@@ -540,17 +639,26 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
               )}
               <div className="relative">
                 <div
-                  onClick={() => setReactionMsgId(reactionMsgId === msg.id ? null : msg.id)}
-                  className={`max-w-[75vw] sm:max-w-[400px] rounded-2xl ${msg.image && !msg.text ? 'p-1' : 'px-3.5 sm:px-4 py-2 sm:py-2.5'} ${
+                  onContextMenu={(e) => handleMsgContext(e, msg.id, isMine)}
+                  onTouchStart={(e) => handleTouchStart(e, msg.id, isMine)}
+                  onTouchEnd={cancelLongPress}
+                  onTouchMove={cancelLongPress}
+                  className={`max-w-[75vw] sm:max-w-[400px] rounded-2xl ${msg.image && !msg.text && !msg.audio ? 'p-1' : 'px-3.5 sm:px-4 py-2 sm:py-2.5'} ${
                     isMine
                       ? 'bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white rounded-br-sm shadow-lg shadow-[#7c6aff]/10'
                       : 'bg-[#12121e] text-[#eaeaef] border border-[#1e1e30] rounded-bl-sm'
-                  } cursor-pointer`}
+                  } select-none`}
                 >
                   {showSender && (
                     <p className={`text-[11px] font-bold mb-0.5 ${msg.image && !msg.text ? 'px-2.5 pt-1.5' : ''} ${USER_COLORS[msg.sender] || 'text-[#7c6aff]'}`}>
                       {msg.sender}
                     </p>
+                  )}
+                  {msg.replyTo && (
+                    <div className={`border-l-2 ${isMine ? 'border-white/30' : 'border-[#7c6aff]'} pl-2 mb-1.5 py-0.5 ${isMine ? 'bg-white/5' : 'bg-[#7c6aff]/5'} rounded-r`}>
+                      <p className={`text-[10px] font-bold ${isMine ? 'text-white/60' : USER_COLORS[msg.replyTo.sender] || 'text-[#7c6aff]'}`}>{msg.replyTo.sender}</p>
+                      <p className={`text-[11px] ${isMine ? 'text-white/40' : 'text-[#666]'} truncate max-w-[200px]`}>{msg.replyTo.text || (msg.replyTo.image ? '📷 Фото' : '🎤 Голосовое')}</p>
+                    </div>
                   )}
                   {msg.image && (
                     <img
@@ -559,6 +667,11 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
                       onClick={(e) => { e.stopPropagation(); setFullscreenImg(msg.image!); }}
                       className="rounded-xl max-w-full max-h-[300px] object-cover cursor-pointer hover:opacity-90 transition-opacity"
                     />
+                  )}
+                  {msg.audio && (
+                    <div className="min-w-[180px]">
+                      <audio src={msg.audio} controls className="w-full h-8" style={{ filter: isMine ? 'invert(0.85) hue-rotate(200deg) saturate(3) brightness(0.7)' : 'invert(0.85) brightness(0.6)' }} />
+                    </div>
                   )}
                   {msg.text && (
                     <p className={`text-[14px] sm:text-[15px] leading-relaxed break-words ${msg.image ? 'px-2.5 pt-1.5' : ''}`}>{msg.text}</p>
@@ -590,27 +703,77 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
                     ))}
                   </div>
                 )}
-
-                {/* Reaction picker */}
-                {reactionMsgId === msg.id && (
-                  <div className={`absolute z-20 ${isMine ? 'right-0' : 'left-0'} -top-10 flex items-center gap-0.5 px-2 py-1.5 rounded-full glass-strong border border-white/10 shadow-xl animate-fade-in-scale`}>
-                    {REACTION_EMOJIS.map((emoji) => (
-                      <button
-                        key={emoji}
-                        onClick={(e) => { e.stopPropagation(); addReaction(msg.id, emoji); }}
-                        className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-white/10 active:scale-125 transition-all text-base"
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
           );
         })}
         <div ref={messagesEndRef} />
       </div>
+
+      {/* Context menu overlay */}
+      {contextMenu && (
+        <>
+          <div className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-[2px]" onClick={() => setContextMenu(null)} />
+          <div
+            className="fixed z-[101] w-[240px] rounded-2xl bg-[#1a1a2e]/95 backdrop-blur-xl border border-white/10 shadow-2xl shadow-black/50 overflow-hidden animate-ctx-menu"
+            style={{ left: contextMenu.x, top: Math.max(8, contextMenu.y - 20), transformOrigin: 'top left' }}
+          >
+            {/* Quick reactions */}
+            <div className="flex items-center gap-0.5 p-2 border-b border-white/5">
+              {REACTION_EMOJIS.map(emoji => (
+                <button
+                  key={emoji}
+                  onClick={() => { addReaction(contextMenu.msgId, emoji); setContextMenu(null); }}
+                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10 active:scale-125 transition-all text-lg"
+                >
+                  {emoji}
+                </button>
+              ))}
+              <button
+                onClick={() => setShowAllReactions(!showAllReactions)}
+                className={`w-8 h-8 flex items-center justify-center rounded-full transition-all ${showAllReactions ? 'bg-[#7c6aff]/20 text-[#7c6aff]' : 'hover:bg-white/10 text-[#8888a0]'}`}
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Expanded emoji grid */}
+            {showAllReactions && (
+              <div className="p-2 border-b border-white/5 max-h-40 overflow-y-auto">
+                <div className="grid grid-cols-8 gap-0.5">
+                  {EMOJI_LIST.map(emoji => (
+                    <button
+                      key={emoji}
+                      onClick={() => { addReaction(contextMenu.msgId, emoji); setContextMenu(null); }}
+                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-110 transition-all text-base"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="py-1">
+              <button
+                onClick={() => { const msg = messages.find(m => m.id === contextMenu.msgId); if (msg) handleReplyTo(msg); }}
+                className="w-full flex items-center gap-3 px-4 py-2.5 text-white hover:bg-white/5 active:bg-white/10 transition-colors text-sm"
+              >
+                <Reply className="w-4 h-4 text-[#7c6aff]" />
+                Ответить
+              </button>
+              <button
+                onClick={() => handleDeleteMsg(contextMenu.msgId)}
+                className="w-full flex items-center gap-3 px-4 py-2.5 text-red-400 hover:bg-red-500/10 active:bg-red-500/20 transition-colors text-sm"
+              >
+                <Trash2 className="w-4 h-4" />
+                Удалить
+              </button>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Fullscreen image viewer */}
       {fullscreenImg && (
@@ -635,6 +798,19 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
       {/* Input toolbar — flex child, always at bottom of flex layout */}
       <div className="shrink-0 z-20 bg-[#0a0a14]">
+        {/* Reply bar */}
+        {replyTo && (
+          <div className="px-3 sm:px-6 pt-2 flex items-center gap-2 animate-slide-up">
+            <div className="flex-1 border-l-2 border-[#7c6aff] pl-3 py-1 bg-[#7c6aff]/5 rounded-r-lg">
+              <p className={`text-xs font-semibold ${USER_COLORS[replyTo.sender] || 'text-[#7c6aff]'}`}>{replyTo.sender}</p>
+              <p className="text-xs text-[#8888a0] truncate">{replyTo.text || (replyTo.image ? '📷 Фото' : '🎤 Голосовое')}</p>
+            </div>
+            <button onClick={() => setReplyTo(null)} className="p-1.5 rounded-full hover:bg-white/10 text-[#8888a0] transition-colors">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Image preview */}
         {previewImage && (
           <div className="px-3 sm:px-6 pt-2">
@@ -652,61 +828,85 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
         {/* Input row */}
         <div className="px-2 sm:px-6 py-1.5 sm:py-2.5 border-t border-white/5">
-          <div className="flex items-end gap-1.5 sm:gap-2">
-            <button
-              onClick={() => imageInputRef.current?.click()}
-              className="p-2 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all shrink-0 mb-0.5"
-            >
-              <ImageIcon className="w-5 h-5" />
-            </button>
-            <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-            <button
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                if (showEmojiPicker) {
-                  setShowEmojiPicker(false);
-                } else {
-                  inputRef.current?.blur();
-                  setShowEmojiPicker(true);
-                  setReactionMsgId(null);
-                }
-              }}
-              className={`p-2 sm:p-2.5 rounded-xl transition-all shrink-0 mb-0.5 ${showEmojiPicker ? 'text-[#7c6aff] bg-[#7c6aff]/10' : 'text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10'}`}
-            >
-              <Smile className="w-5 h-5" />
-            </button>
-            <textarea
-              ref={inputRef}
-              value={newMessage}
-              onChange={(e) => {
-                setNewMessage(e.target.value);
-                if (e.target.value.trim()) handleTyping();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  sendMessage();
-                }
-              }}
-              onFocus={() => {
-                if (showEmojiPicker) setShowEmojiPicker(false);
-              }}
-              placeholder="Сообщение..."
-              rows={1}
-              className="flex-1 bg-[#0a0a12] border border-[#1e1e30] rounded-xl px-3.5 sm:px-4 py-2 text-white placeholder-[#444] focus:outline-none focus:border-[#7c6aff]/40 transition-all text-[16px] min-w-0 resize-none overflow-y-auto leading-snug"
-              style={{ maxHeight: 120 }}
-              enterKeyHint="send"
-              autoComplete="off"
-            />
-            <button
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={sendMessage}
-              disabled={!newMessage.trim() && !previewImage}
-              className="p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white hover:shadow-lg hover:shadow-[#7c6aff]/25 active:scale-90 transition-all disabled:opacity-20 disabled:cursor-not-allowed shrink-0 glow-accent mb-0.5"
-            >
-              <Send className="w-5 h-5" />
-            </button>
-          </div>
+          {isRecording ? (
+            <div className="flex items-center gap-3 py-1">
+              <button onClick={cancelRecording} className="p-2 rounded-xl text-red-400 hover:bg-red-500/10 active:bg-red-500/20 transition-all shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-2.5 flex-1">
+                <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+                <span className="text-red-400 text-sm font-mono tabular-nums">{Math.floor(recordingTime / 60)}:{(recordingTime % 60).toString().padStart(2, '0')}</span>
+                <span className="text-[#8888a0] text-xs">Запись...</span>
+              </div>
+              <button onClick={stopRecording} className="p-2.5 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white active:scale-90 transition-all shrink-0 glow-accent">
+                <Send className="w-5 h-5" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-end gap-1.5 sm:gap-2">
+              <button
+                onClick={() => imageInputRef.current?.click()}
+                className="p-2 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all shrink-0 mb-0.5"
+              >
+                <ImageIcon className="w-5 h-5" />
+              </button>
+              <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+              <button
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  if (showEmojiPicker) {
+                    setShowEmojiPicker(false);
+                  } else {
+                    inputRef.current?.blur();
+                    setShowEmojiPicker(true);
+                    setReactionMsgId(null);
+                  }
+                }}
+                className={`p-2 sm:p-2.5 rounded-xl transition-all shrink-0 mb-0.5 ${showEmojiPicker ? 'text-[#7c6aff] bg-[#7c6aff]/10' : 'text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10'}`}
+              >
+                <Smile className="w-5 h-5" />
+              </button>
+              <textarea
+                ref={inputRef}
+                value={newMessage}
+                onChange={(e) => {
+                  setNewMessage(e.target.value);
+                  if (e.target.value.trim()) handleTyping();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                  }
+                }}
+                onFocus={() => {
+                  if (showEmojiPicker) setShowEmojiPicker(false);
+                }}
+                placeholder="Сообщение..."
+                rows={1}
+                className="flex-1 bg-[#0a0a12] border border-[#1e1e30] rounded-xl px-3.5 sm:px-4 py-2 text-white placeholder-[#444] focus:outline-none focus:border-[#7c6aff]/40 transition-all text-[16px] min-w-0 resize-none overflow-y-auto leading-snug"
+                style={{ maxHeight: 120 }}
+                enterKeyHint="send"
+                autoComplete="off"
+              />
+              {(newMessage.trim() || previewImage) ? (
+                <button
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={sendMessage}
+                  className="p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white hover:shadow-lg hover:shadow-[#7c6aff]/25 active:scale-90 transition-all shrink-0 glow-accent mb-0.5"
+                >
+                  <Send className="w-5 h-5" />
+                </button>
+              ) : (
+                <button
+                  onClick={startRecording}
+                  className="p-2.5 sm:p-3 rounded-xl text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all shrink-0 mb-0.5"
+                >
+                  <Mic className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

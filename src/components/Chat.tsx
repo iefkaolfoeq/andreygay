@@ -57,6 +57,7 @@ const EMOJI_LIST = [
 ];
 
 const REACTION_EMOJIS = ['👍','❤️','😂','🔥','😢','👎','💯','😡'];
+const EMOJI_PANEL_H = 300;
 
 interface ChatProps {
   currentUser: string;
@@ -80,8 +81,8 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   const [reactionMsgId, setReactionMsgId] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [fullscreenImg, setFullscreenImg] = useState<string | null>(null);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const lastKbHeight = useRef(260);
+  const kbOpenRef = useRef(false);
+  const emojiOpenRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesAreaRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -91,25 +92,29 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
   const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
 
-  // VisualViewport: track keyboard height, resize container, sticky input
+  // VisualViewport: padding-bottom approach (Telegram-style)
+  // Layout viewport stays full-screen; we add padding-bottom = keyboard overlap
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const isMobile = () => window.innerWidth <= 768;
 
     const update = () => {
-      const container = containerRef.current;
-      if (!container) return;
-      if (!isMobile()) {
-        container.style.height = '';
-        setKeyboardOpen(false);
+      const c = containerRef.current;
+      if (!c) return;
+      if (window.innerWidth > 768) {
+        c.style.paddingBottom = '0px';
+        kbOpenRef.current = false;
         return;
       }
-      const kbH = Math.round(window.innerHeight - vv.height);
-      const isKb = kbH > 80;
-      if (isKb && kbH > 100) lastKbHeight.current = kbH;
-      setKeyboardOpen(isKb);
-      container.style.height = `${vv.height}px`;
+      const kbH = Math.max(0, Math.round(window.innerHeight - vv.height));
+      if (kbH > 80) {
+        kbOpenRef.current = true;
+        c.style.paddingBottom = `${kbH}px`;
+      } else {
+        kbOpenRef.current = false;
+        // If emoji panel is open, keep its padding; otherwise reset
+        c.style.paddingBottom = emojiOpenRef.current ? `${EMOJI_PANEL_H}px` : '0px';
+      }
       requestAnimationFrame(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
       });
@@ -117,7 +122,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
-    if (isMobile()) update();
+    update();
     return () => {
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
@@ -258,11 +263,26 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Scroll to bottom when emoji picker opens
+  // Sync emoji panel open/close → manage padding-bottom
   useEffect(() => {
+    emojiOpenRef.current = showEmojiPicker;
+    const c = containerRef.current;
+    if (!c || window.innerWidth > 768) return;
     if (showEmojiPicker) {
-      setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+      // Emoji opening: if keyboard isn't currently pushing, set padding ourselves
+      if (!kbOpenRef.current) {
+        c.style.paddingBottom = `${EMOJI_PANEL_H}px`;
+      }
+    } else {
+      // Emoji closing: only reset if keyboard isn't about to open
+      // (if textarea is focused, keyboard will take over via visualViewport handler)
+      if (!kbOpenRef.current && document.activeElement !== inputRef.current) {
+        c.style.paddingBottom = '0px';
+      }
     }
+    requestAnimationFrame(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+    });
   }, [showEmojiPicker]);
 
   const sendMessage = async () => {
@@ -405,7 +425,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   const groupTyping = chatMode === 'group' && typingNames.length > 0;
 
   return (
-    <div ref={containerRef} className="flex flex-col h-full">
+    <div ref={containerRef} className="relative flex flex-col h-full overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between px-2 sm:px-6 py-3 sm:py-4 glass-strong border-b border-white/5 safe-top shrink-0 z-10">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -492,8 +512,8 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
       {/* Messages */}
       <div
         ref={messagesAreaRef}
-        className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-3 sm:py-4 space-y-1.5 sm:space-y-2"
-        style={{ WebkitOverflowScrolling: 'touch' }}
+        className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-3 sm:py-4 space-y-1.5 sm:space-y-2 bg-[#0a0a12]"
+        style={{ WebkitOverflowScrolling: 'touch', backgroundSize: 'cover', backgroundAttachment: 'local' }}
       >
         {messages.length === 0 && (
           <div className="flex items-center justify-center h-full animate-fade-in-up">
@@ -613,7 +633,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
         </div>
       )}
 
-      {/* Footer: image preview + input + emoji picker — single shrink-0 block */}
+      {/* Input toolbar — flex child, always at bottom of flex layout */}
       <div className="shrink-0 z-20 bg-[#0a0a14]">
         {/* Image preview */}
         {previewImage && (
@@ -643,11 +663,12 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
-                const opening = !showEmojiPicker;
-                setShowEmojiPicker(opening);
-                setReactionMsgId(null);
-                if (opening && keyboardOpen) {
+                if (showEmojiPicker) {
+                  setShowEmojiPicker(false);
+                } else {
                   inputRef.current?.blur();
+                  setShowEmojiPicker(true);
+                  setReactionMsgId(null);
                 }
               }}
               className={`p-2 sm:p-2.5 rounded-xl transition-all shrink-0 mb-0.5 ${showEmojiPicker ? 'text-[#7c6aff] bg-[#7c6aff]/10' : 'text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10'}`}
@@ -687,28 +708,28 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
             </button>
           </div>
         </div>
-
-        {/* Emoji picker — replaces keyboard height */}
-        {showEmojiPicker && (
-          <div
-            className="bg-[#0a0a14] overflow-y-auto px-2 sm:px-6 py-2"
-            style={{ height: Math.max(lastKbHeight.current, 220) }}
-          >
-            <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">
-              {EMOJI_LIST.map((emoji) => (
-                <button
-                  key={emoji}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => insertEmoji(emoji)}
-                  className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-110 transition-all text-2xl"
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
+
+      {/* Emoji panel — absolutely positioned in the padding-bottom area */}
+      {showEmojiPicker && (
+        <div
+          className="absolute bottom-0 left-0 right-0 z-30 bg-[#0a0a14] overflow-y-auto px-2 sm:px-6 py-2"
+          style={{ height: EMOJI_PANEL_H }}
+        >
+          <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">
+            {EMOJI_LIST.map((emoji) => (
+              <button
+                key={emoji}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => insertEmoji(emoji)}
+                className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-110 transition-all text-2xl"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

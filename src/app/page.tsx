@@ -44,6 +44,24 @@ export default function Home() {
     } catch {}
     setLoaded(true);
   }, []);
+
+  // Block native copy, cut, and context menu globally
+  useEffect(() => {
+    const blockCopy = (e: ClipboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      e.preventDefault();
+    };
+    const blockCtx = (e: MouseEvent) => { e.preventDefault(); };
+    document.addEventListener('copy', blockCopy, true);
+    document.addEventListener('cut', blockCopy, true);
+    document.addEventListener('contextmenu', blockCtx, true);
+    return () => {
+      document.removeEventListener('copy', blockCopy, true);
+      document.removeEventListener('cut', blockCopy, true);
+      document.removeEventListener('contextmenu', blockCtx, true);
+    };
+  }, []);
   const [activeChat, setActiveChat] = useState<ActiveChat | null>(null);
   const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
   const [activeCall, setActiveCall] = useState<{ target: string; type: 'audio' | 'video'; isGroup: boolean } | null>(null);

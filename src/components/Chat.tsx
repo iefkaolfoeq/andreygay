@@ -28,6 +28,7 @@ import {
   Plus,
   Mic,
   Sparkles,
+  Copy,
 } from 'lucide-react';
 
 const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
@@ -470,6 +471,14 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     inputRef.current?.focus();
   };
 
+  const handleCopyMsg = (msgId: string) => {
+    const msg = messages.find(m => m.id === msgId);
+    if (msg?.text) {
+      navigator.clipboard.writeText(msg.text).catch(() => {});
+    }
+    setContextMenu(null);
+  };
+
   const handleDeleteMsg = async (msgId: string) => {
     await fbSet(ref(db, `${msgPath}/${msgId}`), null);
     setContextMenu(null);
@@ -855,6 +864,13 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
             {/* Actions */}
             <div className="py-1">
+              <button
+                onClick={() => handleCopyMsg(contextMenu.msgId)}
+                className="w-full flex items-center gap-3 px-4 py-2.5 text-white hover:bg-white/5 active:bg-white/10 transition-colors text-sm"
+              >
+                <Copy className="w-4 h-4 text-[#8888a0]" />
+                Копировать
+              </button>
               <button
                 onClick={() => { const msg = messages.find(m => m.id === contextMenu.msgId); if (msg) handleReplyTo(msg); }}
                 className="w-full flex items-center gap-3 px-4 py-2.5 text-white hover:bg-white/5 active:bg-white/10 transition-colors text-sm"

@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Messenger — Андрей & Влад',
-  description: 'Private messenger with calls',
+  title: 'Messenger — Без блокировок',
+  description: 'Мессенджер без блокировок для игр и общения',
 }
 
 export default function RootLayout({

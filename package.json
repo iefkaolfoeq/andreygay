@@ -4,7 +4,7 @@
   "private": true,
   "main": "electron/main.js",
   "author": "Messenger Team",
-  "description": "Private messenger with calls",
+  "description": "Мессенджер без блокировок для игр и общения",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

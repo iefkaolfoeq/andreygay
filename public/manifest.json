@@ -1,7 +1,7 @@
 {
-  "name": "Messenger — Андрей & Влад",
+  "name": "Messenger — Без блокировок",
   "short_name": "Messenger",
-  "description": "Private messenger with calls",
+  "description": "Мессенджер без блокировок для игр и общения",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f0f1a",

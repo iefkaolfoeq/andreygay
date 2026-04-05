@@ -80,26 +80,48 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   const [reactionMsgId, setReactionMsgId] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [fullscreenImg, setFullscreenImg] = useState<string | null>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const lastKbHeight = useRef(260);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesAreaRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
 
-  // Scroll to bottom when keyboard opens (mobile)
+  // VisualViewport: track keyboard height, resize container, sticky input
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const onResize = () => {
+    const isMobile = () => window.innerWidth <= 768;
+
+    const update = () => {
+      const container = containerRef.current;
+      if (!container) return;
+      if (!isMobile()) {
+        container.style.height = '';
+        setKeyboardOpen(false);
+        return;
+      }
+      const kbH = Math.round(window.innerHeight - vv.height);
+      const isKb = kbH > 80;
+      if (isKb && kbH > 100) lastKbHeight.current = kbH;
+      setKeyboardOpen(isKb);
+      container.style.height = `${vv.height}px`;
       requestAnimationFrame(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
       });
     };
-    vv.addEventListener('resize', onResize);
-    return () => vv.removeEventListener('resize', onResize);
+
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    if (isMobile()) update();
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+    };
   }, []);
 
   // Set online status + listen all users
@@ -258,7 +280,10 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     setShowEmojiPicker(false);
     fbSet(ref(db, `typing/${currentUser}`), { isTyping: false, timestamp: Date.now() });
     if (typingTimeout.current) clearTimeout(typingTimeout.current);
-    inputRef.current?.focus();
+    if (inputRef.current) {
+      inputRef.current.style.height = 'auto';
+      inputRef.current.focus();
+    }
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -298,6 +323,18 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   const insertEmoji = (emoji: string) => {
     setNewMessage((prev) => prev + emoji);
   };
+
+  // Auto-resize textarea
+  const autoResize = useCallback(() => {
+    const ta = inputRef.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.min(ta.scrollHeight, 120)}px`;
+  }, []);
+
+  useEffect(() => {
+    autoResize();
+  }, [newMessage, autoResize]);
 
   const doStartCall = async (target: string, type: 'audio' | 'video', isGroup: boolean) => {
     if (isGroup) {
@@ -577,7 +614,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
       )}
 
       {/* Footer: image preview + input + emoji picker — single shrink-0 block */}
-      <div className="shrink-0 z-20">
+      <div className="shrink-0 z-20 bg-[#0a0a14]">
         {/* Image preview */}
         {previewImage && (
           <div className="px-3 sm:px-6 pt-2">
@@ -594,33 +631,49 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
         )}
 
         {/* Input row */}
-        <div className="px-2 sm:px-6 py-1.5 sm:py-2.5 glass-strong border-t border-white/5">
-          <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="px-2 sm:px-6 py-1.5 sm:py-2.5 border-t border-white/5">
+          <div className="flex items-end gap-1.5 sm:gap-2">
             <button
               onClick={() => imageInputRef.current?.click()}
-              className="p-2 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all shrink-0"
+              className="p-2 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all shrink-0 mb-0.5"
             >
               <ImageIcon className="w-5 h-5" />
             </button>
             <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
             <button
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => { setShowEmojiPicker(!showEmojiPicker); setReactionMsgId(null); }}
-              className={`p-2 sm:p-2.5 rounded-xl transition-all shrink-0 ${showEmojiPicker ? 'text-[#7c6aff] bg-[#7c6aff]/10' : 'text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10'}`}
+              onClick={() => {
+                const opening = !showEmojiPicker;
+                setShowEmojiPicker(opening);
+                setReactionMsgId(null);
+                if (opening && keyboardOpen) {
+                  inputRef.current?.blur();
+                }
+              }}
+              className={`p-2 sm:p-2.5 rounded-xl transition-all shrink-0 mb-0.5 ${showEmojiPicker ? 'text-[#7c6aff] bg-[#7c6aff]/10' : 'text-[#8888a0] hover:text-[#7c6aff] hover:bg-[#7c6aff]/10'}`}
             >
               <Smile className="w-5 h-5" />
             </button>
-            <input
+            <textarea
               ref={inputRef}
-              type="text"
               value={newMessage}
               onChange={(e) => {
                 setNewMessage(e.target.value);
                 if (e.target.value.trim()) handleTyping();
               }}
-              onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  sendMessage();
+                }
+              }}
+              onFocus={() => {
+                if (showEmojiPicker) setShowEmojiPicker(false);
+              }}
               placeholder="Сообщение..."
-              className="flex-1 bg-[#0a0a12] border border-[#1e1e30] rounded-xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-white placeholder-[#444] focus:outline-none focus:border-[#7c6aff]/40 focus:shadow-[0_0_0_3px_rgba(124,106,255,0.08)] transition-all text-[16px] min-w-0"
+              rows={1}
+              className="flex-1 bg-[#0a0a12] border border-[#1e1e30] rounded-xl px-3.5 sm:px-4 py-2 text-white placeholder-[#444] focus:outline-none focus:border-[#7c6aff]/40 transition-all text-[16px] min-w-0 resize-none overflow-y-auto leading-snug"
+              style={{ maxHeight: 120 }}
               enterKeyHint="send"
               autoComplete="off"
             />
@@ -628,29 +681,30 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
               onMouseDown={(e) => e.preventDefault()}
               onClick={sendMessage}
               disabled={!newMessage.trim() && !previewImage}
-              className="p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white hover:shadow-lg hover:shadow-[#7c6aff]/25 active:scale-90 transition-all disabled:opacity-20 disabled:cursor-not-allowed shrink-0 glow-accent"
+              className="p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white hover:shadow-lg hover:shadow-[#7c6aff]/25 active:scale-90 transition-all disabled:opacity-20 disabled:cursor-not-allowed shrink-0 glow-accent mb-0.5"
             >
               <Send className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Emoji picker — below input, part of footer block */}
+        {/* Emoji picker — replaces keyboard height */}
         {showEmojiPicker && (
-          <div className="px-3 sm:px-6 pb-2 sm:pb-3 bg-[#0a0a14] safe-bottom">
-            <div className="rounded-xl border border-white/10 bg-[#12121e] p-2 max-h-[200px] overflow-y-auto">
-              <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">
-                {EMOJI_LIST.map((emoji) => (
-                  <button
-                    key={emoji}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertEmoji(emoji)}
-                    className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-110 transition-all text-xl"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
+          <div
+            className="bg-[#0a0a14] overflow-y-auto px-2 sm:px-6 py-2"
+            style={{ height: Math.max(lastKbHeight.current, 220) }}
+          >
+            <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">
+              {EMOJI_LIST.map((emoji) => (
+                <button
+                  key={emoji}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => insertEmoji(emoji)}
+                  className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-110 transition-all text-2xl"
+                >
+                  {emoji}
+                </button>
+              ))}
             </div>
           </div>
         )}

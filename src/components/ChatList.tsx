@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { db } from '@/lib/firebase';
 import { ref, get, onValue, off, query, orderByChild, limitToLast, set as fbSet } from 'firebase/database';
-import { LogOut, Users, Camera, X, Sparkles } from 'lucide-react';
+import { LogOut, Users, Camera, X, Sparkles, Bell } from 'lucide-react';
 
 const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
 
@@ -55,18 +55,32 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
   const [showProfile, setShowProfile] = useState(false);
   const [typingUsers, setTypingUsers] = useState<Record<string, boolean>>({});
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
+  const [notifBanner, setNotifBanner] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const prevLastMsgsRef = useRef<Record<string, LastMsg | null>>({});
   const initializedChats = useRef<Set<string>>(new Set());
 
   const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
 
-  // Request notification permission
+  // Show notification banner if permission not yet granted
   useEffect(() => {
     if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission();
+      const dismissed = localStorage.getItem(`notif_dismissed_${currentUser}`);
+      if (!dismissed) setNotifBanner(true);
     }
-  }, []);
+  }, [currentUser]);
+
+  const handleEnableNotifs = async () => {
+    if ('Notification' in window) {
+      await Notification.requestPermission();
+    }
+    setNotifBanner(false);
+  };
+
+  const handleDismissNotifs = () => {
+    setNotifBanner(false);
+    try { localStorage.setItem(`notif_dismissed_${currentUser}`, '1'); } catch {}
+  };
 
   // Listen to unread counts from Firebase
   useEffect(() => {
@@ -327,6 +341,38 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
           <LogOut className="w-5 h-5" />
         </button>
       </div>
+
+      {/* Notification banner */}
+      {notifBanner && (
+        <div className="mx-3 mt-2 mb-1 p-3 rounded-xl bg-gradient-to-r from-[#7c6aff]/20 to-[#ff6ab0]/20 border border-[#7c6aff]/20 animate-fade-in-up">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[#7c6aff]/20 flex items-center justify-center shrink-0 mt-0.5">
+              <Bell className="w-4.5 h-4.5 text-[#7c6aff]" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-white text-sm font-medium">Включите уведомления</p>
+              <p className="text-[#8888a0] text-xs mt-0.5">Чтобы не пропускать новые сообщения</p>
+              <div className="flex gap-2 mt-2">
+                <button
+                  onClick={handleEnableNotifs}
+                  className="px-3 py-1.5 rounded-lg bg-[#7c6aff] text-white text-xs font-semibold hover:bg-[#6b5ce6] active:scale-95 transition-all"
+                >
+                  Включить
+                </button>
+                <button
+                  onClick={handleDismissNotifs}
+                  className="px-3 py-1.5 rounded-lg bg-white/5 text-[#8888a0] text-xs font-medium hover:bg-white/10 active:scale-95 transition-all"
+                >
+                  Позже
+                </button>
+              </div>
+            </div>
+            <button onClick={handleDismissNotifs} className="text-[#8888a0] hover:text-white transition-colors shrink-0 p-0.5">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Chat list */}
       <div className="flex-1 min-h-0 overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch' as any }}>

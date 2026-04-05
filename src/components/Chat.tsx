@@ -594,7 +594,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
         )}
 
         {/* Input row */}
-        <div className="px-3 sm:px-6 py-2 sm:py-2.5 glass-strong border-t border-white/5">
+        <div className="px-2 sm:px-6 py-1.5 sm:py-2.5 glass-strong border-t border-white/5">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               onClick={() => imageInputRef.current?.click()}

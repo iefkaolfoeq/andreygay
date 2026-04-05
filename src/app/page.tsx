@@ -32,6 +32,18 @@ interface IncomingCall {
 
 export default function Home() {
   const [currentUser, setCurrentUser] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  // Restore session from localStorage
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('currentUser');
+      if (saved && ALL_USERS.includes(saved)) {
+        setCurrentUser(saved);
+      }
+    } catch {}
+    setLoaded(true);
+  }, []);
   const [activeChat, setActiveChat] = useState<ActiveChat | null>(null);
   const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
   const [activeCall, setActiveCall] = useState<{ target: string; type: 'audio' | 'video'; isGroup: boolean } | null>(null);
@@ -88,8 +100,27 @@ export default function Home() {
     setActiveCall(null);
   };
 
+  const handleLogin = (user: string) => {
+    setCurrentUser(user);
+    try { localStorage.setItem('currentUser', user); } catch {}
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    setActiveChat(null);
+    try { localStorage.removeItem('currentUser'); } catch {}
+  };
+
+  if (!loaded) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-[#0a0a12]">
+        <div className="w-10 h-10 rounded-full border-2 border-[#7c6aff] border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
   if (!currentUser) {
-    return <Login onSelect={setCurrentUser} />;
+    return <Login onSelect={handleLogin} />;
   }
 
   // Active call — full screen overlay
@@ -155,7 +186,7 @@ export default function Home() {
       <div className="sidebar">
         <ChatList
           currentUser={currentUser}
-          onLogout={() => { setCurrentUser(null); setActiveChat(null); }}
+          onLogout={handleLogout}
           onOpenChat={(chatId, chatMode, dmUser) => setActiveChat({ chatId, chatMode, dmUser })}
           activeChatId={activeChat?.chatId || null}
         />

@@ -37,6 +37,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: false,
+      backgroundThrottling: false,
     },
     show: false,
     autoHideMenuBar: true,

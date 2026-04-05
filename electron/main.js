@@ -1,12 +1,27 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, shell, protocol, net } = require('electron');
 const path = require('path');
-const url = require('url');
+const fs = require('fs');
 
 let mainWindow = null;
 let tray = null;
 let isQuitting = false;
 
 const isDev = process.env.ELECTRON_DEV === 'true';
+const outDir = path.join(__dirname, '..', 'out');
+
+const MIME_TYPES = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+  '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'font/woff',
+  '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.webp': 'image/webp',
+  '.webm': 'audio/webm', '.mp3': 'audio/mpeg', '.txt': 'text/plain',
+};
+
+// Register custom protocol to serve Next.js static export
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'app',
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+}]);
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -38,11 +53,7 @@ function createWindow() {
     mainWindow.loadURL('http://localhost:3000');
     mainWindow.webContents.openDevTools({ mode: 'detach' });
   } else {
-    mainWindow.loadURL(url.format({
-      pathname: path.join(__dirname, '..', 'out', 'index.html'),
-      protocol: 'file:',
-      slashes: true,
-    }));
+    mainWindow.loadURL('app://./index.html');
   }
 
   // Show when ready
@@ -134,6 +145,25 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    // Serve static files from out/ via app:// protocol
+    protocol.handle('app', (request) => {
+      const reqUrl = new URL(request.url);
+      let filePath = decodeURIComponent(reqUrl.pathname);
+      // Remove leading dot from hostname (app://./...)
+      if (filePath === '/' || filePath === '') filePath = '/index.html';
+      const fullPath = path.join(outDir, filePath);
+
+      // Check if file exists, fall back to index.html for SPA routing
+      const target = fs.existsSync(fullPath) ? fullPath : path.join(outDir, 'index.html');
+      const ext = path.extname(target).toLowerCase();
+      const mime = MIME_TYPES[ext] || 'application/octet-stream';
+
+      const data = fs.readFileSync(target);
+      return new Response(data, {
+        headers: { 'Content-Type': mime },
+      });
+    });
+
     createWindow();
     createTray();
   });

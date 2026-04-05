@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { db } from '@/lib/firebase';
 import { ref, get, onValue, off, query, orderByChild, limitToLast, set as fbSet } from 'firebase/database';
 import { LogOut, Users, Camera, X, Sparkles } from 'lucide-react';
@@ -31,15 +31,83 @@ interface LastMsg {
   timestamp: number;
 }
 
+function playNotifSound() {
+  try {
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = 880;
+    osc.type = 'sine';
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.18);
+    setTimeout(() => ctx.close(), 300);
+  } catch {}
+}
+
 export default function ChatList({ currentUser, onLogout, onOpenChat, activeChatId }: ChatListProps) {
   const [onlineUsers, setOnlineUsers] = useState<Record<string, boolean>>({});
   const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [lastMessages, setLastMessages] = useState<Record<string, LastMsg | null>>({});
   const [showProfile, setShowProfile] = useState(false);
   const [typingUsers, setTypingUsers] = useState<Record<string, boolean>>({});
+  const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const prevLastMsgsRef = useRef<Record<string, LastMsg | null>>({});
+  const initializedChats = useRef<Set<string>>(new Set());
 
   const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
+
+  // Request notification permission
+  useEffect(() => {
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }, []);
+
+  // Listen to unread counts from Firebase
+  useEffect(() => {
+    const unreadRef = ref(db, `unread/${currentUser}`);
+    onValue(unreadRef, (snap) => {
+      setUnreadCounts(snap.val() || {});
+    });
+    return () => off(unreadRef);
+  }, [currentUser]);
+
+  // Clear unread when active chat changes
+  useEffect(() => {
+    if (activeChatId) {
+      fbSet(ref(db, `unread/${currentUser}/${activeChatId}`), null);
+    }
+  }, [activeChatId, currentUser]);
+
+  // Detect new messages -> browser notifications + sound
+  useEffect(() => {
+    Object.entries(lastMessages).forEach(([key, msg]) => {
+      if (!msg) return;
+      if (!initializedChats.current.has(key)) {
+        initializedChats.current.add(key);
+        prevLastMsgsRef.current[key] = msg;
+        return;
+      }
+      const prevTs = prevLastMsgsRef.current[key]?.timestamp || 0;
+      if (msg.timestamp > prevTs && msg.sender !== currentUser) {
+        const chatId = key === 'group' ? 'messages' : key;
+        if (chatId !== activeChatId) {
+          if ('Notification' in window && Notification.permission === 'granted') {
+            const title = key === 'group' ? `${msg.sender} в Общий чат` : msg.sender;
+            const body = msg.text || (msg as any).audio ? '🎤 Голосовое' : '📷 Медиа';
+            try { new Notification(title, { body: msg.text || body, tag: `msg_${chatId}` } as any); } catch {}
+          }
+          playNotifSound();
+        }
+      }
+    });
+    prevLastMsgsRef.current = { ...lastMessages };
+  }, [lastMessages, activeChatId, currentUser]);
 
   // Set online status
   useEffect(() => {
@@ -275,9 +343,16 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
           <div className="flex-1 min-w-0 text-left">
             <div className="flex items-center justify-between">
               <h3 className="text-white font-semibold text-[15px]">Общий чат</h3>
-              {groupLast && (
-                <span className="text-[11px] text-[#8888a0]">{formatTime(groupLast.timestamp)}</span>
-              )}
+              <div className="flex items-center gap-2">
+                {unreadCounts['messages'] > 0 && (
+                  <div className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#7c6aff] flex items-center justify-center animate-fade-in-scale">
+                    <span className="text-[11px] text-white font-bold">{unreadCounts['messages']}</span>
+                  </div>
+                )}
+                {groupLast && (
+                  <span className="text-[11px] text-[#8888a0]">{formatTime(groupLast.timestamp)}</span>
+                )}
+              </div>
             </div>
             <p className="text-sm text-[#8888a0] truncate mt-0.5">
               {anyTyping ? (
@@ -315,7 +390,14 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
               <div className="flex-1 min-w-0 text-left">
                 <div className="flex items-center justify-between">
                   <h3 className="text-white font-semibold text-[15px]">ИИ Помощник ✨</h3>
-                  {aiLast && <span className="text-[11px] text-[#8888a0]">{formatTime(aiLast.timestamp)}</span>}
+                  <div className="flex items-center gap-2">
+                    {unreadCounts[aiId] > 0 && (
+                      <div className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#7c6aff] flex items-center justify-center animate-fade-in-scale">
+                        <span className="text-[11px] text-white font-bold">{unreadCounts[aiId]}</span>
+                      </div>
+                    )}
+                    {aiLast && <span className="text-[11px] text-[#8888a0]">{formatTime(aiLast.timestamp)}</span>}
+                  </div>
                 </div>
                 <p className="text-sm text-[#8888a0] truncate mt-0.5">
                   {aiLast ? (
@@ -350,9 +432,16 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
               <div className="flex-1 min-w-0 text-left">
                 <div className="flex items-center justify-between">
                   <h3 className="text-white font-semibold text-[15px]">{user}</h3>
-                  {last && (
-                    <span className="text-[11px] text-[#8888a0]">{formatTime(last.timestamp)}</span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {unreadCounts[dmId] > 0 && (
+                      <div className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#7c6aff] flex items-center justify-center animate-fade-in-scale">
+                        <span className="text-[11px] text-white font-bold">{unreadCounts[dmId]}</span>
+                      </div>
+                    )}
+                    {last && (
+                      <span className="text-[11px] text-[#8888a0]">{formatTime(last.timestamp)}</span>
+                    )}
+                  </div>
                 </div>
                 <p className="text-sm text-[#8888a0] truncate mt-0.5">
                   {isTyping ? (

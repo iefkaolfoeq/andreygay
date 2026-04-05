@@ -11,6 +11,7 @@ import {
   off,
   query,
   orderByChild,
+  runTransaction,
 } from 'firebase/database';
 import {
   Send,
@@ -152,6 +153,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const recordingIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const prevMsgCount = useRef(0);
 
   const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
 
@@ -319,6 +321,20 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     return () => off(messagesRef);
   }, [msgPath]);
 
+  // Clear unread on mount
+  useEffect(() => {
+    fbSet(ref(db, `unread/${currentUser}/${chatId}`), null);
+    prevMsgCount.current = 0;
+  }, [chatId, currentUser]);
+
+  // Clear unread when new messages arrive while chat is open
+  useEffect(() => {
+    if (messages.length > prevMsgCount.current && prevMsgCount.current > 0) {
+      fbSet(ref(db, `unread/${currentUser}/${chatId}`), null);
+    }
+    prevMsgCount.current = messages.length;
+  }, [messages.length, currentUser, chatId]);
+
   // Listen for active group call (show join banner in group chat)
   useEffect(() => {
     if (chatMode !== 'group') return;
@@ -376,6 +392,12 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     if (previewImage) payload.image = previewImage;
     if (replyTo) payload.replyTo = { id: replyTo.id, text: replyTo.text, sender: replyTo.sender, image: replyTo.image || null };
     await push(messagesRef, payload);
+    // Increment unread for recipients
+    if (chatMode === 'group') {
+      otherUsers.forEach(u => runTransaction(ref(db, `unread/${u}/messages`), (c: number | null) => (c || 0) + 1));
+    } else if (dmUser && dmUser !== AI_NAME) {
+      runTransaction(ref(db, `unread/${dmUser}/${chatId}`), (c: number | null) => (c || 0) + 1);
+    }
     const sentText = newMessage.trim();
     setNewMessage('');
     setPreviewImage(null);
@@ -480,6 +502,11 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
           const p: any = { sender: currentUser, timestamp: Date.now(), audio: base64 };
           if (replyTo) { p.replyTo = { id: replyTo.id, text: replyTo.text, sender: replyTo.sender }; setReplyTo(null); }
           await push(messagesRef, p);
+          if (chatMode === 'group') {
+            otherUsers.forEach(u => runTransaction(ref(db, `unread/${u}/messages`), (c: number | null) => (c || 0) + 1));
+          } else if (dmUser && dmUser !== AI_NAME) {
+            runTransaction(ref(db, `unread/${dmUser}/${chatId}`), (c: number | null) => (c || 0) + 1);
+          }
         };
         reader.readAsDataURL(blob);
       };
@@ -514,6 +541,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     await new Promise(r => setTimeout(r, 800 + Math.random() * 1200));
     const response = getAIResponse(userMsg);
     await push(ref(db, msgPath), { sender: AI_NAME, text: response, timestamp: Date.now() });
+    runTransaction(ref(db, `unread/${currentUser}/${chatId}`), (c: number | null) => (c || 0) + 1);
     await fbSet(ref(db, `typing/${AI_NAME}`), { isTyping: false, timestamp: Date.now() });
   };
 

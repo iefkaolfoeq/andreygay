@@ -32,6 +32,15 @@ html, body {
   -webkit-overflow-scrolling: touch;
 }
 
+/* Prevent iOS Safari from scrolling body when keyboard opens */
+@media (max-width: 768px) {
+  html, body {
+    position: fixed;
+    width: 100%;
+    overflow: hidden;
+  }
+}
+
 #__next {
   height: 100%;
   overflow: hidden;

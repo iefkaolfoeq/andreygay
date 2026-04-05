@@ -157,29 +157,33 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
   const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
 
-  // VisualViewport: padding-bottom approach (Telegram-style)
-  // Layout viewport stays full-screen; we add padding-bottom = keyboard overlap
+  // VisualViewport: height + translateY approach (real Telegram-style)
+  // Pin container to visual viewport so keyboard never covers it
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
 
+    const isMobile = () => window.innerWidth <= 768;
+
     const update = () => {
       const c = containerRef.current;
       if (!c) return;
-      if (window.innerWidth > 768) {
-        c.style.paddingBottom = '0px';
+      if (!isMobile()) {
+        c.style.height = '';
+        c.style.transform = '';
         kbOpenRef.current = false;
         return;
       }
+      // Prevent iOS Safari from scrolling the page behind the keyboard
+      if (Math.abs(window.scrollY) > 1) window.scrollTo(0, 0);
+
       const kbH = Math.max(0, Math.round(window.innerHeight - vv.height));
-      if (kbH > 80) {
-        kbOpenRef.current = true;
-        c.style.paddingBottom = `${kbH}px`;
-      } else {
-        kbOpenRef.current = false;
-        // If emoji panel is open, keep its padding; otherwise reset
-        c.style.paddingBottom = emojiOpenRef.current ? `${EMOJI_PANEL_H}px` : '0px';
-      }
+      kbOpenRef.current = kbH > 80;
+
+      // Container exactly fills the visual viewport
+      c.style.height = `${vv.height}px`;
+      c.style.transform = `translateY(${vv.offsetTop}px)`;
+
       requestAnimationFrame(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
       });
@@ -187,7 +191,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
-    update();
+    if (isMobile()) update();
     return () => {
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
@@ -359,23 +363,9 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Sync emoji panel open/close → manage padding-bottom
+  // Sync emoji panel open/close → scroll to bottom
   useEffect(() => {
     emojiOpenRef.current = showEmojiPicker;
-    const c = containerRef.current;
-    if (!c || window.innerWidth > 768) return;
-    if (showEmojiPicker) {
-      // Emoji opening: if keyboard isn't currently pushing, set padding ourselves
-      if (!kbOpenRef.current) {
-        c.style.paddingBottom = `${EMOJI_PANEL_H}px`;
-      }
-    } else {
-      // Emoji closing: only reset if keyboard isn't about to open
-      // (if textarea is focused, keyboard will take over via visualViewport handler)
-      if (!kbOpenRef.current && document.activeElement !== inputRef.current) {
-        c.style.paddingBottom = '0px';
-      }
-    }
     requestAnimationFrame(() => {
       messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
     });
@@ -633,7 +623,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   const groupTyping = chatMode === 'group' && typingNames.length > 0;
 
   return (
-    <div ref={containerRef} className="relative flex flex-col h-full overflow-hidden">
+    <div ref={containerRef} className="relative flex flex-col h-full overflow-hidden" style={{ willChange: 'height, transform' }}>
       {/* Header */}
       <div className="flex items-center justify-between px-2 sm:px-6 py-3 sm:py-4 glass-strong border-b border-white/5 safe-top shrink-0 z-10">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -1019,10 +1009,10 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
         </div>
       </div>
 
-      {/* Emoji panel — absolutely positioned in the padding-bottom area */}
+      {/* Emoji panel — flex child replaces keyboard area */}
       {showEmojiPicker && (
         <div
-          className="absolute bottom-0 left-0 right-0 z-30 bg-[#0a0a14] overflow-y-auto px-2 sm:px-6 py-2"
+          className="shrink-0 bg-[#0a0a14] overflow-y-auto px-2 sm:px-6 py-2"
           style={{ height: EMOJI_PANEL_H }}
         >
           <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">

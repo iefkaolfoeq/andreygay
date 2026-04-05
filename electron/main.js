@@ -32,12 +32,6 @@ function createWindow() {
     title: 'Messenger',
     icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#0a0a12',
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: '#0a0a12',
-      symbolColor: '#8888a0',
-      height: 36,
-    },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

@@ -5,13 +5,17 @@ import { db } from '@/lib/firebase';
 import { ref, set, onValue, off, push, onChildAdded, remove, get } from 'firebase/database';
 import { PhoneOff, Mic, MicOff, Video, VideoOff, Users } from 'lucide-react';
 
-const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
+const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик', 'Ангелина', 'Динара', 'Гузель', 'Хариза'];
 
 const USER_GRADIENTS: Record<string, string> = {
   'Андрей': 'from-blue-500 to-cyan-400',
   'Влад': 'from-purple-500 to-pink-400',
   'Эмиль': 'from-orange-500 to-yellow-400',
   'Эдик': 'from-emerald-500 to-teal-400',
+  'Ангелина': 'from-fuchsia-500 to-rose-400',
+  'Динара': 'from-indigo-500 to-violet-400',
+  'Гузель': 'from-teal-500 to-cyan-400',
+  'Хариза': 'from-amber-500 to-orange-400',
 };
 
 const ICE_SERVERS: RTCConfiguration = {

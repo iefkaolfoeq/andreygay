@@ -81,6 +81,12 @@ function createWindow() {
     return { action: 'deny' };
   });
 
+  // Disable native Chromium context menu so app uses custom in-chat menu.
+  // This prevents default right-click menu from overlaying message actions.
+  mainWindow.webContents.on('context-menu', (event) => {
+    event.preventDefault();
+  });
+
   // Minimize to tray instead of closing
   mainWindow.on('close', (e) => {
     if (!isQuitting) {

@@ -31,13 +31,17 @@ import {
   Copy,
 } from 'lucide-react';
 
-const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
+const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик', 'Ангелина', 'Динара', 'Гузель', 'Хариза'];
 
 const USER_GRADIENTS: Record<string, string> = {
   'Андрей': 'from-blue-500 to-cyan-400',
   'Влад': 'from-purple-500 to-pink-400',
   'Эмиль': 'from-orange-500 to-yellow-400',
   'Эдик': 'from-emerald-500 to-teal-400',
+  'Ангелина': 'from-fuchsia-500 to-rose-400',
+  'Динара': 'from-indigo-500 to-violet-400',
+  'Гузель': 'from-teal-500 to-cyan-400',
+  'Хариза': 'from-amber-500 to-orange-400',
 };
 
 const USER_COLORS: Record<string, string> = {
@@ -45,6 +49,10 @@ const USER_COLORS: Record<string, string> = {
   'Влад': 'text-pink-400',
   'Эмиль': 'text-yellow-400',
   'Эдик': 'text-teal-400',
+  'Ангелина': 'text-rose-300',
+  'Динара': 'text-violet-300',
+  'Гузель': 'text-cyan-300',
+  'Хариза': 'text-amber-300',
 };
 
 interface Message {
@@ -56,6 +64,12 @@ interface Message {
   reactions?: Record<string, string[]>;
   replyTo?: { id: string; text: string; sender: string; image?: string };
   audio?: string;
+}
+
+interface UserProfile {
+  nickname?: string;
+  description?: string;
+  avatar?: string;
 }
 
 const EMOJI_LIST = [
@@ -130,6 +144,8 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   const [onlineUsers, setOnlineUsers] = useState<Record<string, boolean>>({});
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const [avatars, setAvatars] = useState<Record<string, string>>({});
+  const [profiles, setProfiles] = useState<Record<string, UserProfile>>({});
+  const [showDmProfile, setShowDmProfile] = useState(false);
   const [groupCallActive, setGroupCallActive] = useState(false);
   const [groupCallParticipants, setGroupCallParticipants] = useState<string[]>([]);
   const [groupCallType, setGroupCallType] = useState<'audio' | 'video'>('audio');
@@ -264,12 +280,25 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
       const cached = localStorage.getItem('avatars');
       if (cached) setAvatars(JSON.parse(cached));
     } catch {}
+    try {
+      const cachedProfiles = localStorage.getItem('profiles_cache');
+      if (cachedProfiles) setProfiles(JSON.parse(cachedProfiles));
+    } catch {}
     ALL_USERS.forEach(async (u) => {
       const snap = await get(ref(db, `profiles/${u}/avatar`));
       if (snap.exists()) {
         setAvatars((prev) => {
           const next = { ...prev, [u]: snap.val() };
           try { localStorage.setItem('avatars', JSON.stringify(next)); } catch {}
+          return next;
+        });
+      }
+
+      const profileSnap = await get(ref(db, `profiles/${u}`));
+      if (profileSnap.exists()) {
+        setProfiles((prev) => {
+          const next = { ...prev, [u]: profileSnap.val() || {} };
+          try { localStorage.setItem('profiles_cache', JSON.stringify(next)); } catch {}
           return next;
         });
       }
@@ -614,6 +643,8 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
   const onlineCount = otherUsers.filter((u) => onlineUsers[u]).length;
   const typingNames = typingUsers;
+  const dmProfile = dmUser ? profiles[dmUser] : undefined;
+  const dmDisplayName = dmUser ? (dmProfile?.nickname?.trim() || dmUser) : '';
 
   const handleCall = (type: 'audio' | 'video') => {
     if (chatMode === 'dm' && dmUser) {
@@ -624,7 +655,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   };
 
   // Header info
-  const headerTitle = chatMode === 'dm' ? dmUser! : 'Общий чат';
+  const headerTitle = chatMode === 'dm' ? dmDisplayName : 'Общий чат';
   const headerSub = chatMode === 'dm'
     ? (typingNames.includes(dmUser!) ? null : (dmUser === AI_NAME ? 'бот' : (onlineUsers[dmUser!] ? 'в сети' : 'не в сети')))
     : null;
@@ -633,50 +664,92 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
   return (
     <div ref={containerRef} className="relative flex flex-col h-full overflow-hidden" style={{ willChange: 'height, transform' }}>
+      {chatMode === 'dm' && dmUser && showDmProfile && (
+        <div className="fixed inset-0 z-[140] bg-black/70 backdrop-blur-md flex items-center justify-center px-4" onClick={() => setShowDmProfile(false)}>
+          <div className="glass-strong w-full max-w-sm rounded-[28px] border border-white/10 shadow-2xl shadow-[#7c6aff]/20 p-6 animate-fade-in-scale" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between mb-5">
+              <h3 className="text-white text-lg font-semibold">Профиль</h3>
+              <button onClick={() => setShowDmProfile(false)} className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 text-[#9f9bb8] hover:text-white transition-all flex items-center justify-center">
+                <X className="w-4.5 h-4.5" />
+              </button>
+            </div>
+            <div className="text-center">
+              <div className="w-24 h-24 mx-auto mb-4 rounded-2xl overflow-hidden">
+                {renderAvatar(dmUser, 'w-24 h-24')}
+              </div>
+              <p className="text-white text-xl font-bold">{dmDisplayName}</p>
+              <p className="text-[#8888a0] text-sm mt-2">
+                {dmProfile?.description?.trim() || (dmUser === AI_NAME ? 'ИИ помощник мессенджера' : 'Описание не указано')}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between px-2 sm:px-6 py-3 sm:py-4 glass-strong border-b border-white/5 safe-top shrink-0 z-10">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button onClick={onBack} className="p-2 rounded-xl text-[#8888a0] hover:text-white hover:bg-white/5 active:bg-white/10 transition-all shrink-0">
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div className="relative shrink-0">
-            {chatMode === 'dm' && dmUser ? (
-              <>
+          {chatMode === 'dm' && dmUser ? (
+            <button onClick={() => setShowDmProfile(true)} className="flex items-center gap-2 sm:gap-3 min-w-0 text-left rounded-xl px-1.5 py-1 hover:bg-white/5 active:bg-white/10 transition-all">
+              <div className="relative shrink-0">
                 {renderAvatar(dmUser, 'w-9 h-9 sm:w-10 sm:h-10')}
                 <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#12121e] ${dmUser === AI_NAME || onlineUsers[dmUser] ? 'bg-emerald-400 glow-green' : 'bg-gray-600'}`} />
-              </>
-            ) : (
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center animate-gradient">
-                <Users className="w-5 h-5 text-white" />
               </div>
-            )}
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-white font-semibold text-base truncate">{headerTitle}</h2>
-            <p className="text-xs text-[#8888a0] flex items-center gap-1">
-              {dmTyping || groupTyping ? (
-                <>
-                  <span className="text-[#7c6aff]">
-                    {chatMode === 'dm' ? '' : typingNames.join(', ') + ' '}
-                  </span>
-                  <span className="text-[#7c6aff]">печатает</span>
-                  <span className="inline-flex gap-0.5 ml-0.5">
-                    <span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" />
-                  </span>
-                </>
-              ) : chatMode === 'dm' ? (
-                <>
-                  <span className={`inline-block w-1.5 h-1.5 rounded-full ${dmUser === AI_NAME || onlineUsers[dmUser!] ? 'bg-emerald-400' : 'bg-gray-600'}`} />
-                  {headerSub}
-                </>
-              ) : (
-                <>
-                  <span className={`inline-block w-1.5 h-1.5 rounded-full ${onlineCount > 0 ? 'bg-emerald-400' : 'bg-gray-600'}`} />
-                  {onlineCount} из {otherUsers.length} в сети
-                </>
-              )}
-            </p>
-          </div>
+              <div className="min-w-0">
+                <h2 className="text-white font-semibold text-base truncate">{headerTitle}</h2>
+                <p className="text-xs text-[#8888a0] flex items-center gap-1">
+                  {dmTyping || groupTyping ? (
+                    <>
+                      <span className="text-[#7c6aff]">
+                        {chatMode === 'dm' ? '' : typingNames.join(', ') + ' '}
+                      </span>
+                      <span className="text-[#7c6aff]">печатает</span>
+                      <span className="inline-flex gap-0.5 ml-0.5">
+                        <span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" />
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className={`inline-block w-1.5 h-1.5 rounded-full ${dmUser === AI_NAME || onlineUsers[dmUser!] ? 'bg-emerald-400' : 'bg-gray-600'}`} />
+                      {headerSub}
+                    </>
+                  )}
+                </p>
+              </div>
+            </button>
+          ) : (
+            <>
+              <div className="relative shrink-0">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center animate-gradient">
+                  <Users className="w-5 h-5 text-white" />
+                </div>
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-white font-semibold text-base truncate">{headerTitle}</h2>
+                <p className="text-xs text-[#8888a0] flex items-center gap-1">
+                  {dmTyping || groupTyping ? (
+                    <>
+                      <span className="text-[#7c6aff]">
+                        {chatMode === 'dm' ? '' : typingNames.join(', ') + ' '}
+                      </span>
+                      <span className="text-[#7c6aff]">печатает</span>
+                      <span className="inline-flex gap-0.5 ml-0.5">
+                        <span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" />
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className={`inline-block w-1.5 h-1.5 rounded-full ${onlineCount > 0 ? 'bg-emerald-400' : 'bg-gray-600'}`} />
+                      {onlineCount} из {otherUsers.length} в сети
+                    </>
+                  )}
+                </p>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">

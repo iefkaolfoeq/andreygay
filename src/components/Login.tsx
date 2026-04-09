@@ -14,6 +14,10 @@ const USERS = [
   { name: 'Влад', gradient: 'from-purple-500 to-pink-400', letter: 'В', emoji: '🟣' },
   { name: 'Эмиль', gradient: 'from-orange-500 to-yellow-400', letter: 'Э', emoji: '🟠' },
   { name: 'Эдик', gradient: 'from-emerald-500 to-teal-400', letter: 'Э', emoji: '🟢' },
+  { name: 'Ангелина', gradient: 'from-fuchsia-500 to-rose-400', letter: 'А', emoji: '🌸' },
+  { name: 'Динара', gradient: 'from-indigo-500 to-violet-400', letter: 'Д', emoji: '💜' },
+  { name: 'Гузель', gradient: 'from-teal-500 to-cyan-400', letter: 'Г', emoji: '💎' },
+  { name: 'Хариза', gradient: 'from-amber-500 to-orange-400', letter: 'Х', emoji: '✨' },
 ];
 
 function FloatingOrbs() {

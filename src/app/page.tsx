@@ -8,9 +8,9 @@ import ChatList from '@/components/ChatList';
 import Chat from '@/components/Chat';
 import VideoCall from '@/components/VideoCall';
 import GroupCall from '@/components/GroupCall';
-import { MessageCircle, Phone, PhoneOff, Rocket, Wrench, X } from 'lucide-react';
+import { Download, MessageCircle, Phone, PhoneOff, Rocket, Wrench, X } from 'lucide-react';
 
-const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
+const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик', 'Ангелина', 'Динара', 'Гузель', 'Хариза'];
 const USER_GRADIENTS: Record<string, string> = {
   'Андрей': 'from-blue-500 to-cyan-400',
   'Влад': 'from-purple-500 to-pink-400',
@@ -19,19 +19,25 @@ const USER_GRADIENTS: Record<string, string> = {
 };
 
 const APP_UPDATE = {
-  version: '2026.04.09-1',
+  version: '1.1.1 super',
   added: [
     'Анимированные настройки с шестерёнкой',
     'Смена никнейма, аватарки и описания',
     'Стикер рядом с ником: фото или видео до 5 секунд',
     'Настройки уведомлений для телефона и ПК',
+    'Кнопка "Что нового" в интерфейсе (с индикатором новой версии)',
+    'Профиль собеседника в чате: аватар, ник и описание',
+    'Добавлены новые пользователи: Ангелина, Динара, Гузель, Хариза',
   ],
   fixed: [
     'Исправлена работа ПКМ и кастомного меню в приложении для ПК',
     'Улучшено подключение участников в групповом звонке',
     'Стабилизировано воспроизведение звука нескольких участников',
+    'Исправлена загрузка стилей в ПК-версии (Electron)',
   ],
 };
+const DESKTOP_DOWNLOAD_URL = 'https://github.com/iefkaolfoeq/messangerpop/releases/download/v1.0.0/Messenger.exe';
+const DESKTOP_PROMPT_KEY = `desktop_app_prompt_seen_${APP_UPDATE.version}`;
 
 interface ActiveChat {
   chatId: string;
@@ -49,6 +55,8 @@ export default function Home() {
   const [currentUser, setCurrentUser] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [hasUnseenUpdate, setHasUnseenUpdate] = useState(false);
+  const [showDesktopPrompt, setShowDesktopPrompt] = useState(false);
 
   // Restore session from localStorage
   useEffect(() => {
@@ -86,7 +94,10 @@ export default function Home() {
     try {
       const seenVersion = localStorage.getItem(`update_seen_${currentUser}`);
       if (seenVersion !== APP_UPDATE.version) {
+        setHasUnseenUpdate(true);
         setShowUpdateModal(true);
+      } else {
+        setHasUnseenUpdate(false);
       }
     } catch {}
   }, [currentUser]);
@@ -96,6 +107,18 @@ export default function Home() {
     try {
       const cached = localStorage.getItem('avatars');
       if (cached) setAvatars(JSON.parse(cached));
+    } catch {}
+  }, []);
+
+  // Suggest desktop app when user opens website from PC browser
+  useEffect(() => {
+    try {
+      const seen = localStorage.getItem(DESKTOP_PROMPT_KEY) === '1';
+      const isDesktop = window.innerWidth >= 1024;
+      const isElectron = navigator.userAgent.toLowerCase().includes('electron');
+      if (!seen && isDesktop && !isElectron) {
+        setShowDesktopPrompt(true);
+      }
     } catch {}
   }, []);
 
@@ -159,7 +182,17 @@ export default function Home() {
       return;
     }
     try { localStorage.setItem(`update_seen_${currentUser}`, APP_UPDATE.version); } catch {}
+    setHasUnseenUpdate(false);
     setShowUpdateModal(false);
+  };
+
+  const openUpdateModal = () => {
+    setShowUpdateModal(true);
+  };
+
+  const closeDesktopPrompt = () => {
+    try { localStorage.setItem(DESKTOP_PROMPT_KEY, '1'); } catch {}
+    setShowDesktopPrompt(false);
   };
 
   if (!loaded) {
@@ -204,6 +237,34 @@ export default function Home() {
 
   return (
     <div className="app-layout">
+      {showDesktopPrompt && (
+        <div className="fixed top-4 right-4 z-[120] w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#7c6aff]/25 bg-[#12121e]/95 backdrop-blur-xl shadow-2xl shadow-[#7c6aff]/20 animate-slide-in-right">
+          <div className="p-4 border-b border-white/10 flex items-start justify-between gap-3">
+            <div>
+              <p className="text-white text-sm font-semibold">Есть версия для ПК</p>
+              <p className="text-[#9a97b5] text-xs mt-1">Установи Messenger для более стабильной работы и уведомлений.</p>
+            </div>
+            <button onClick={closeDesktopPrompt} className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-[#9f9bb8] hover:text-white transition-all flex items-center justify-center">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="p-4 grid gap-2">
+            <a
+              href={DESKTOP_DOWNLOAD_URL}
+              target="_blank"
+              rel="noreferrer"
+              onClick={closeDesktopPrompt}
+              className="w-full rounded-xl bg-gradient-to-r from-[#7c6aff] to-[#ff6ab0] py-2.5 text-white text-sm font-semibold flex items-center justify-center gap-2 hover:shadow-lg hover:shadow-[#7c6aff]/25 transition-all"
+            >
+              <Download className="w-4 h-4" /> Скачать приложение для ПК
+            </a>
+            <button onClick={closeDesktopPrompt} className="w-full rounded-xl bg-white/5 py-2 text-[#aaa7c8] text-sm hover:bg-white/10 transition-all">
+              Позже
+            </button>
+          </div>
+        </div>
+      )}
+
       {showUpdateModal && (
         <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-md flex items-center justify-center px-4">
           <div className="glass-strong w-full max-w-xl rounded-[32px] border border-white/10 shadow-2xl shadow-[#7c6aff]/20 animate-fade-in-scale overflow-hidden">
@@ -287,6 +348,8 @@ export default function Home() {
         <ChatList
           currentUser={currentUser}
           onLogout={handleLogout}
+          onOpenUpdates={openUpdateModal}
+          hasUnseenUpdate={hasUnseenUpdate}
           onOpenChat={(chatId, chatMode, dmUser) => setActiveChat({ chatId, chatMode, dmUser })}
           activeChatId={activeChat?.chatId || null}
         />

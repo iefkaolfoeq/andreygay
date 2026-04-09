@@ -5,13 +5,17 @@ import { db } from '@/lib/firebase';
 import { ref, get, onValue, off, query, orderByChild, limitToLast, set as fbSet } from 'firebase/database';
 import { LogOut, Users, Camera, X, Sparkles, Bell, Settings2, Save, Type, Monitor, Smartphone, ImagePlus } from 'lucide-react';
 
-const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
+const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик', 'Ангелина', 'Динара', 'Гузель', 'Хариза'];
 
 const USER_GRADIENTS: Record<string, string> = {
   'Андрей': 'from-blue-500 to-cyan-400',
   'Влад': 'from-purple-500 to-pink-400',
   'Эмиль': 'from-orange-500 to-yellow-400',
   'Эдик': 'from-emerald-500 to-teal-400',
+  'Ангелина': 'from-fuchsia-500 to-rose-400',
+  'Динара': 'from-indigo-500 to-violet-400',
+  'Гузель': 'from-teal-500 to-cyan-400',
+  'Хариза': 'from-amber-500 to-orange-400',
 };
 
 function getDmId(a: string, b: string) {
@@ -21,6 +25,8 @@ function getDmId(a: string, b: string) {
 interface ChatListProps {
   currentUser: string;
   onLogout: () => void;
+  onOpenUpdates: () => void;
+  hasUnseenUpdate: boolean;
   onOpenChat: (chatId: string, chatMode: 'group' | 'dm', dmUser?: string) => void;
   activeChatId?: string | null;
 }
@@ -65,7 +71,7 @@ function playNotifSound() {
   } catch {}
 }
 
-export default function ChatList({ currentUser, onLogout, onOpenChat, activeChatId }: ChatListProps) {
+export default function ChatList({ currentUser, onLogout, onOpenUpdates, hasUnseenUpdate, onOpenChat, activeChatId }: ChatListProps) {
   const [onlineUsers, setOnlineUsers] = useState<Record<string, boolean>>({});
   const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [profiles, setProfiles] = useState<Record<string, UserProfile>>({});
@@ -518,6 +524,16 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
           </div>
         </div>
         <div className="flex items-center gap-1.5">
+          <button
+            onClick={onOpenUpdates}
+            className="relative p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] active:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all"
+            title="Что нового"
+          >
+            <Bell className="w-5 h-5" />
+            {hasUnseenUpdate && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            )}
+          </button>
           <button
             onClick={() => setShowProfile(true)}
             className={`p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] active:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all ${showProfile ? 'rotate-[120deg]' : 'rotate-0'}`}

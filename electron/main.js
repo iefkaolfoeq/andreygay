@@ -161,10 +161,24 @@ if (!gotLock) {
     // Serve static files from out/ via app:// protocol
     protocol.handle('app', (request) => {
       const reqUrl = new URL(request.url);
-      let filePath = decodeURIComponent(reqUrl.pathname);
-      // Remove leading dot from hostname (app://./...)
+      const host = reqUrl.hostname || '';
+      const pathname = decodeURIComponent(reqUrl.pathname || '');
+
+      // app://./index.html -> host ".", pathname "/index.html"
+      // app://_next/static/... -> host "_next", pathname "/static/..."
+      // Build a repo-relative path preserving host when it is part of URL.
+      let filePath = '';
+      if (!host || host === '.') {
+        filePath = pathname;
+      } else {
+        filePath = `/${host}${pathname}`;
+      }
+
       if (filePath === '/' || filePath === '') filePath = '/index.html';
-      const fullPath = path.join(outDir, filePath);
+
+      // On Windows, leading "/" can make path.join treat it as absolute.
+      const relativePath = filePath.replace(/^\/+/, '');
+      const fullPath = path.join(outDir, relativePath);
 
       // Check if file exists, fall back to index.html for SPA routing
       const target = fs.existsSync(fullPath) ? fullPath : path.join(outDir, 'index.html');

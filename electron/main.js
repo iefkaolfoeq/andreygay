@@ -51,9 +51,6 @@ function createWindow() {
     mainWindow.loadURL('app://./index.html');
   }
 
-  // Block native Electron context menu
-  mainWindow.webContents.on('context-menu', (e) => e.preventDefault());
-
   // Block Ctrl+C / Ctrl+X outside inputs
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if ((input.control || input.meta) && (input.key === 'c' || input.key === 'x' || input.key === 'C' || input.key === 'X')) {

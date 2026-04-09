@@ -8,7 +8,7 @@ import ChatList from '@/components/ChatList';
 import Chat from '@/components/Chat';
 import VideoCall from '@/components/VideoCall';
 import GroupCall from '@/components/GroupCall';
-import { MessageCircle, Phone, PhoneOff } from 'lucide-react';
+import { MessageCircle, Phone, PhoneOff, Rocket, Wrench, X } from 'lucide-react';
 
 const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
 const USER_GRADIENTS: Record<string, string> = {
@@ -16,6 +16,21 @@ const USER_GRADIENTS: Record<string, string> = {
   'Влад': 'from-purple-500 to-pink-400',
   'Эмиль': 'from-orange-500 to-yellow-400',
   'Эдик': 'from-emerald-500 to-teal-400',
+};
+
+const APP_UPDATE = {
+  version: '2026.04.09-1',
+  added: [
+    'Анимированные настройки с шестерёнкой',
+    'Смена никнейма, аватарки и описания',
+    'Стикер рядом с ником: фото или видео до 5 секунд',
+    'Настройки уведомлений для телефона и ПК',
+  ],
+  fixed: [
+    'Исправлена работа ПКМ и кастомного меню в приложении для ПК',
+    'Улучшено подключение участников в групповом звонке',
+    'Стабилизировано воспроизведение звука нескольких участников',
+  ],
 };
 
 interface ActiveChat {
@@ -33,6 +48,7 @@ interface IncomingCall {
 export default function Home() {
   const [currentUser, setCurrentUser] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
 
   // Restore session from localStorage
   useEffect(() => {
@@ -45,27 +61,35 @@ export default function Home() {
     setLoaded(true);
   }, []);
 
-  // Block native copy, cut, and context menu globally
+  // Block native copy, cut globally
   useEffect(() => {
     const blockCopy = (e: ClipboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       e.preventDefault();
     };
-    const blockCtx = (e: MouseEvent) => { e.preventDefault(); };
     document.addEventListener('copy', blockCopy, true);
     document.addEventListener('cut', blockCopy, true);
-    document.addEventListener('contextmenu', blockCtx, true);
     return () => {
       document.removeEventListener('copy', blockCopy, true);
       document.removeEventListener('cut', blockCopy, true);
-      document.removeEventListener('contextmenu', blockCtx, true);
     };
   }, []);
+
   const [activeChat, setActiveChat] = useState<ActiveChat | null>(null);
   const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
   const [activeCall, setActiveCall] = useState<{ target: string; type: 'audio' | 'video'; isGroup: boolean } | null>(null);
   const [avatars, setAvatars] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!currentUser) return;
+    try {
+      const seenVersion = localStorage.getItem(`update_seen_${currentUser}`);
+      if (seenVersion !== APP_UPDATE.version) {
+        setShowUpdateModal(true);
+      }
+    } catch {}
+  }, [currentUser]);
 
   // Load avatars from cache
   useEffect(() => {
@@ -129,6 +153,15 @@ export default function Home() {
     try { localStorage.removeItem('currentUser'); } catch {}
   };
 
+  const closeUpdateModal = () => {
+    if (!currentUser) {
+      setShowUpdateModal(false);
+      return;
+    }
+    try { localStorage.setItem(`update_seen_${currentUser}`, APP_UPDATE.version); } catch {}
+    setShowUpdateModal(false);
+  };
+
   if (!loaded) {
     return (
       <div className="flex items-center justify-center h-screen bg-[#0a0a12]">
@@ -171,6 +204,55 @@ export default function Home() {
 
   return (
     <div className="app-layout">
+      {showUpdateModal && (
+        <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-md flex items-center justify-center px-4">
+          <div className="glass-strong w-full max-w-xl rounded-[32px] border border-white/10 shadow-2xl shadow-[#7c6aff]/20 animate-fade-in-scale overflow-hidden">
+            <div className="p-6 sm:p-7 bg-gradient-to-r from-[#7c6aff]/20 to-[#ff6ab0]/10 border-b border-white/10">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#7c6aff]/15 text-[#d7d1ff] text-xs font-semibold mb-3">
+                    <Rocket className="w-3.5 h-3.5" /> Обновление {APP_UPDATE.version}
+                  </div>
+                  <h2 className="text-white text-2xl font-bold">Что нового в обновлении</h2>
+                  <p className="text-[#aaa7c8] text-sm mt-1">Новые функции и последние исправления после обновы.</p>
+                </div>
+                <button onClick={closeUpdateModal} className="w-10 h-10 rounded-2xl bg-white/5 hover:bg-white/10 text-[#9f9bb8] hover:text-white transition-all flex items-center justify-center">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 sm:p-7 grid gap-5">
+              <div className="rounded-3xl border border-emerald-400/15 bg-emerald-400/5 p-4">
+                <div className="flex items-center gap-2 text-emerald-300 font-semibold mb-3">
+                  <Rocket className="w-4 h-4" /> Добавлено
+                </div>
+                <div className="space-y-2">
+                  {APP_UPDATE.added.map((item) => (
+                    <div key={item} className="text-sm text-[#e7e7f2]">+ {item}</div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-sky-400/15 bg-sky-400/5 p-4">
+                <div className="flex items-center gap-2 text-sky-300 font-semibold mb-3">
+                  <Wrench className="w-4 h-4" /> Исправлено
+                </div>
+                <div className="space-y-2">
+                  {APP_UPDATE.fixed.map((item) => (
+                    <div key={item} className="text-sm text-[#e7e7f2]">- {item}</div>
+                  ))}
+                </div>
+              </div>
+
+              <button onClick={closeUpdateModal} className="w-full rounded-2xl bg-gradient-to-r from-[#7c6aff] to-[#ff6ab0] py-3 text-white font-semibold hover:shadow-lg hover:shadow-[#7c6aff]/25 transition-all active:scale-[0.99]">
+                Понятно
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Global incoming call overlay */}
       {incomingCall && (
         <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center">

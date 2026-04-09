@@ -35,6 +35,7 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
   const [participants, setParticipants] = useState<string[]>([]);
   const [soloWarning, setSoloWarning] = useState(false);
   const [avatars, setAvatars] = useState<Record<string, string>>({});
+  const [mediaReady, setMediaReady] = useState(false);
 
   const localStream = useRef<MediaStream | null>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -120,7 +121,7 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
 
   // WebRTC mesh: create connections with each other participant
   useEffect(() => {
-    if (!localStream.current) return;
+    if (!localStream.current || !mediaReady) return;
 
     const otherParticipants = participants.filter((p) => p !== currentUser);
     const currentPeers = new Set(peerConnections.current.keys());
@@ -149,7 +150,7 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
         createPeerConnection(peer);
       }
     });
-  }, [participants, currentUser]);
+  }, [participants, currentUser, mediaReady]);
 
   // Get media stream on mount
   useEffect(() => {
@@ -166,11 +167,13 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
           return;
         }
         localStream.current = stream;
+        setMediaReady(true);
         if (localVideoRef.current) {
           localVideoRef.current.srcObject = stream;
         }
       } catch (err) {
         console.error('Media error:', err);
+        setMediaReady(false);
       }
     };
 
@@ -178,6 +181,7 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
 
     return () => {
       active = false;
+      setMediaReady(false);
     };
   }, [callType]);
 
@@ -206,10 +210,15 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
         audio = document.createElement('audio');
         audio.autoplay = true;
         (audio as any).playsInline = true;
+        audio.preload = 'auto';
+        audio.volume = 1;
+        audio.muted = false;
+        audio.style.display = 'none';
         document.body.appendChild(audio);
         audioElements.current.set(peer, audio);
       }
       audio.srcObject = remoteStream;
+      audio.play().catch(() => {});
     };
 
     pc.oniceconnectionstatechange = () => {
@@ -218,6 +227,12 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
       if (state === 'disconnected' || state === 'failed') {
         pc.close();
         peerConnections.current.delete(peer);
+        const audio = audioElements.current.get(peer);
+        if (audio) {
+          audio.srcObject = null;
+          audio.remove();
+          audioElements.current.delete(peer);
+        }
       }
     };
 
@@ -301,6 +316,7 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
   const leaveCall = () => {
     if (isCleanedUp.current) return;
     isCleanedUp.current = true;
+    setMediaReady(false);
 
     // Stop local media
     if (localStream.current) {

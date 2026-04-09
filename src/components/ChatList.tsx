@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { ref, get, onValue, off, query, orderByChild, limitToLast, set as fbSet } from 'firebase/database';
-import { LogOut, Users, Camera, X, Sparkles, Bell } from 'lucide-react';
+import { LogOut, Users, Camera, X, Sparkles, Bell, Settings2, Save, Type, Monitor, Smartphone, ImagePlus } from 'lucide-react';
 
 const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик'];
 
@@ -31,6 +31,23 @@ interface LastMsg {
   timestamp: number;
 }
 
+interface UserProfile {
+  nickname?: string;
+  description?: string;
+  avatar?: string;
+  badgeType?: 'image' | 'video' | null;
+  badgeSrc?: string;
+  notifMobileEnabled?: boolean;
+  notifDesktopEnabled?: boolean;
+  notifDesktopPosition?: 'right' | 'left';
+}
+
+interface DesktopToast {
+  id: string;
+  title: string;
+  body: string;
+}
+
 function playNotifSound() {
   try {
     const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -51,16 +68,37 @@ function playNotifSound() {
 export default function ChatList({ currentUser, onLogout, onOpenChat, activeChatId }: ChatListProps) {
   const [onlineUsers, setOnlineUsers] = useState<Record<string, boolean>>({});
   const [avatars, setAvatars] = useState<Record<string, string>>({});
+  const [profiles, setProfiles] = useState<Record<string, UserProfile>>({});
   const [lastMessages, setLastMessages] = useState<Record<string, LastMsg | null>>({});
   const [showProfile, setShowProfile] = useState(false);
   const [typingUsers, setTypingUsers] = useState<Record<string, boolean>>({});
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const [notifBanner, setNotifBanner] = useState(false);
+  const [desktopToasts, setDesktopToasts] = useState<DesktopToast[]>([]);
+  const [draftNickname, setDraftNickname] = useState(currentUser);
+  const [draftDescription, setDraftDescription] = useState('');
+  const [notifMobileEnabled, setNotifMobileEnabled] = useState(true);
+  const [notifDesktopEnabled, setNotifDesktopEnabled] = useState(true);
+  const [notifDesktopPosition, setNotifDesktopPosition] = useState<'right' | 'left'>('right');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const badgeInputRef = useRef<HTMLInputElement>(null);
   const prevLastMsgsRef = useRef<Record<string, LastMsg | null>>({});
   const initializedChats = useRef<Set<string>>(new Set());
 
   const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
+  const currentProfile = profiles[currentUser] || {};
+
+  const isDesktop = () => typeof window !== 'undefined' && window.innerWidth > 768;
+
+  const getDisplayName = (name: string) => profiles[name]?.nickname?.trim() || name;
+
+  const pushDesktopToast = (title: string, body: string) => {
+    const id = `${Date.now()}_${Math.random()}`;
+    setDesktopToasts((prev) => [...prev, { id, title, body }].slice(-3));
+    window.setTimeout(() => {
+      setDesktopToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4200);
+  };
 
   // Show notification banner if permission not yet granted
   useEffect(() => {
@@ -100,6 +138,14 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
 
   // Detect new messages -> browser notifications + sound
   useEffect(() => {
+    setDraftNickname(currentProfile.nickname?.trim() || currentUser);
+    setDraftDescription(currentProfile.description || '');
+    setNotifMobileEnabled(currentProfile.notifMobileEnabled ?? true);
+    setNotifDesktopEnabled(currentProfile.notifDesktopEnabled ?? true);
+    setNotifDesktopPosition(currentProfile.notifDesktopPosition || 'right');
+  }, [currentProfile.nickname, currentProfile.description, currentProfile.notifMobileEnabled, currentProfile.notifDesktopEnabled, currentProfile.notifDesktopPosition, currentUser]);
+
+  useEffect(() => {
     Object.entries(lastMessages).forEach(([key, msg]) => {
       if (!msg) return;
       if (!initializedChats.current.has(key)) {
@@ -111,17 +157,21 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
       if (msg.timestamp > prevTs && msg.sender !== currentUser) {
         const chatId = key === 'group' ? 'messages' : key;
         if (chatId !== activeChatId) {
-          if ('Notification' in window && Notification.permission === 'granted') {
-            const title = key === 'group' ? `${msg.sender} в Общий чат` : msg.sender;
-            const body = msg.text || (msg as any).audio ? '🎤 Голосовое' : '📷 Медиа';
-            try { new Notification(title, { body: msg.text || body, tag: `msg_${chatId}` } as any); } catch {}
+          const title = key === 'group' ? `${getDisplayName(msg.sender)} в Общий чат` : getDisplayName(msg.sender);
+          const body = msg.text || ((msg as any).audio ? '🎤 Голосовое' : '📷 Медиа');
+          if (isDesktop()) {
+            if (currentProfile.notifDesktopEnabled ?? true) {
+              pushDesktopToast(title, body);
+            }
+          } else if ((currentProfile.notifMobileEnabled ?? true) && 'Notification' in window && Notification.permission === 'granted') {
+            try { new Notification(title, { body, tag: `msg_${chatId}` } as any); } catch {}
           }
           playNotifSound();
         }
       }
     });
     prevLastMsgsRef.current = { ...lastMessages };
-  }, [lastMessages, activeChatId, currentUser]);
+  }, [lastMessages, activeChatId, currentUser, currentProfile.notifDesktopEnabled, currentProfile.notifMobileEnabled]);
 
   // Set online status
   useEffect(() => {
@@ -173,11 +223,22 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
       const cached = localStorage.getItem('avatars');
       if (cached) setAvatars(JSON.parse(cached));
     } catch {}
+    try {
+      const cachedProfiles = localStorage.getItem('profiles_cache');
+      if (cachedProfiles) setProfiles(JSON.parse(cachedProfiles));
+    } catch {}
     ALL_USERS.forEach(async (u) => {
-      const snap = await get(ref(db, `profiles/${u}/avatar`));
-      if (snap.exists()) {
+      const snap = await get(ref(db, `profiles/${u}`));
+      if (!snap.exists()) return;
+      const profile = snap.val() || {};
+      setProfiles((prev) => {
+        const next = { ...prev, [u]: profile };
+        try { localStorage.setItem('profiles_cache', JSON.stringify(next)); } catch {}
+        return next;
+      });
+      if (profile.avatar) {
         setAvatars((prev) => {
-          const next = { ...prev, [u]: snap.val() };
+          const next = { ...prev, [u]: profile.avatar };
           try { localStorage.setItem('avatars', JSON.stringify(next)); } catch {}
           return next;
         });
@@ -257,8 +318,86 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
         try { localStorage.setItem('avatars', JSON.stringify(next)); } catch {}
         return next;
       });
+      setProfiles((prev) => {
+        const next = { ...prev, [currentUser]: { ...(prev[currentUser] || {}), avatar: dataUrl } };
+        try { localStorage.setItem('profiles_cache', JSON.stringify(next)); } catch {}
+        return next;
+      });
     };
     img.src = URL.createObjectURL(file);
+  };
+
+  const handleBadgeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const isVideo = file.type.startsWith('video/');
+    if (isVideo) {
+      const url = URL.createObjectURL(file);
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      video.onloadedmetadata = async () => {
+        if (video.duration > 5) {
+          alert('Видео-стикер должен быть до 5 секунд');
+          URL.revokeObjectURL(url);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onloadend = async () => {
+          const src = reader.result as string;
+          const nextProfile = { ...(profiles[currentUser] || {}), badgeType: 'video' as const, badgeSrc: src };
+          await fbSet(ref(db, `profiles/${currentUser}`), { ...(profiles[currentUser] || {}), avatar: avatars[currentUser] || '', ...nextProfile });
+          setProfiles((prev) => {
+            const next = { ...prev, [currentUser]: nextProfile };
+            try { localStorage.setItem('profiles_cache', JSON.stringify(next)); } catch {}
+            return next;
+          });
+        };
+        reader.readAsDataURL(file);
+        URL.revokeObjectURL(url);
+      };
+      video.src = url;
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const src = reader.result as string;
+      const nextProfile = { ...(profiles[currentUser] || {}), badgeType: 'image' as const, badgeSrc: src };
+      await fbSet(ref(db, `profiles/${currentUser}`), { ...(profiles[currentUser] || {}), avatar: avatars[currentUser] || '', ...nextProfile });
+      setProfiles((prev) => {
+        const next = { ...prev, [currentUser]: nextProfile };
+        try { localStorage.setItem('profiles_cache', JSON.stringify(next)); } catch {}
+        return next;
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const saveSettings = async () => {
+    const nextProfile: UserProfile = {
+      ...(profiles[currentUser] || {}),
+      avatar: avatars[currentUser] || profiles[currentUser]?.avatar,
+      nickname: draftNickname.trim() || currentUser,
+      description: draftDescription.trim(),
+      notifMobileEnabled,
+      notifDesktopEnabled,
+      notifDesktopPosition,
+    };
+    await fbSet(ref(db, `profiles/${currentUser}`), nextProfile);
+    setProfiles((prev) => {
+      const next = { ...prev, [currentUser]: nextProfile };
+      try { localStorage.setItem('profiles_cache', JSON.stringify(next)); } catch {}
+      return next;
+    });
+    setShowProfile(false);
+  };
+
+  const renderBadge = (name: string) => {
+    const profile = profiles[name];
+    if (!profile?.badgeSrc) return null;
+    if (profile.badgeType === 'video') {
+      return <video src={profile.badgeSrc} autoPlay muted loop playsInline className="w-5 h-5 rounded-md object-cover border border-white/10" />;
+    }
+    return <img src={profile.badgeSrc} alt="" className="w-5 h-5 rounded-md object-cover border border-white/10" />;
   };
 
   const renderAvatar = (name: string, px: number = 48) => {
@@ -291,15 +430,16 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
       {/* Profile modal */}
       {showProfile && (
         <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center" onClick={() => setShowProfile(false)}>
-          <div className="glass-strong rounded-2xl p-6 max-w-xs w-full mx-4 animate-fade-in-scale" onClick={(e) => e.stopPropagation()}>
+          <div className="glass-strong rounded-[28px] p-6 max-w-md w-full mx-4 animate-fade-in-scale shadow-2xl shadow-[#7c6aff]/10" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-5">
-              <h3 className="text-white font-semibold text-lg">Профиль</h3>
+              <h3 className="text-white font-semibold text-lg">Настройки</h3>
               <button onClick={() => setShowProfile(false)} className="text-[#8888a0] hover:text-white transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="text-center">
-              <div className="relative inline-block mb-4">
+            <div className="space-y-5">
+              <div className="text-center">
+                <div className="relative inline-block mb-4">
                 {avatars[currentUser] ? (
                   <img src={avatars[currentUser]} alt="" className="rounded-2xl object-cover ring-2 ring-[#7c6aff]/30 ring-offset-2 ring-offset-[#12121e]" style={{ width: 112, height: 112 }} />
                 ) : (
@@ -314,9 +454,52 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
                   <Camera className="w-4 h-4" />
                 </button>
                 <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+                </div>
+                <h4 className="text-white text-xl font-semibold flex items-center justify-center gap-2">{draftNickname || currentUser} {renderBadge(currentUser)}</h4>
+                <p className="text-[#8888a0] text-sm mt-1">Нажмите 📷 чтобы сменить аватар</p>
               </div>
-              <h4 className="text-white text-xl font-semibold">{currentUser}</h4>
-              <p className="text-[#8888a0] text-sm mt-1">Нажмите 📷 чтобы сменить аватар</p>
+
+              <div className="grid gap-3">
+                <label className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+                  <span className="text-xs text-[#8888a0] flex items-center gap-2 mb-2"><Type className="w-4 h-4" /> Никнейм</span>
+                  <input value={draftNickname} onChange={(e) => setDraftNickname(e.target.value.slice(0, 24))} className="w-full bg-transparent text-white outline-none" placeholder="Ваш никнейм" />
+                </label>
+                <label className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+                  <span className="text-xs text-[#8888a0] flex items-center gap-2 mb-2"><Type className="w-4 h-4" /> Описание</span>
+                  <textarea value={draftDescription} onChange={(e) => setDraftDescription(e.target.value.slice(0, 120))} rows={3} className="w-full bg-transparent text-white outline-none resize-none" placeholder="Напишите о себе" />
+                </label>
+                <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs text-[#8888a0] flex items-center gap-2"><ImagePlus className="w-4 h-4" /> Стикер возле ника</p>
+                      <p className="text-[11px] text-[#666] mt-1">Фото или видео до 5 сек</p>
+                    </div>
+                    <button onClick={() => badgeInputRef.current?.click()} className="px-3 py-2 rounded-xl bg-[#7c6aff]/15 text-[#c7c0ff] hover:bg-[#7c6aff]/25 transition-all text-sm">
+                      Загрузить
+                    </button>
+                    <input ref={badgeInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleBadgeUpload} />
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 space-y-3">
+                  <p className="text-xs text-[#8888a0] flex items-center gap-2"><Bell className="w-4 h-4" /> Уведомления</p>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-white text-sm"><Smartphone className="w-4 h-4 text-[#7c6aff]" /> На телефоне</div>
+                    <button onClick={() => setNotifMobileEnabled(v => !v)} className={`w-12 h-7 rounded-full transition-all ${notifMobileEnabled ? 'bg-[#7c6aff]' : 'bg-white/10'}`}><div className={`w-5 h-5 bg-white rounded-full mt-1 transition-all ${notifMobileEnabled ? 'ml-6' : 'ml-1'}`} /></button>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-white text-sm"><Monitor className="w-4 h-4 text-[#7c6aff]" /> На ПК</div>
+                    <button onClick={() => setNotifDesktopEnabled(v => !v)} className={`w-12 h-7 rounded-full transition-all ${notifDesktopEnabled ? 'bg-[#7c6aff]' : 'bg-white/10'}`}><div className={`w-5 h-5 bg-white rounded-full mt-1 transition-all ${notifDesktopEnabled ? 'ml-6' : 'ml-1'}`} /></button>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => setNotifDesktopPosition('left')} className={`flex-1 px-3 py-2 rounded-xl text-sm transition-all ${notifDesktopPosition === 'left' ? 'bg-[#7c6aff] text-white' : 'bg-white/5 text-[#8888a0]'}`}>Слева</button>
+                    <button onClick={() => setNotifDesktopPosition('right')} className={`flex-1 px-3 py-2 rounded-xl text-sm transition-all ${notifDesktopPosition === 'right' ? 'bg-[#7c6aff] text-white' : 'bg-white/5 text-[#8888a0]'}`}>Справа</button>
+                  </div>
+                </div>
+              </div>
+
+              <button onClick={saveSettings} className="w-full rounded-2xl bg-gradient-to-r from-[#7c6aff] to-[#ff6ab0] py-3 text-white font-semibold hover:shadow-lg hover:shadow-[#7c6aff]/20 transition-all active:scale-[0.98] flex items-center justify-center gap-2">
+                <Save className="w-4 h-4" /> Сохранить
+              </button>
             </div>
           </div>
         </div>
@@ -331,15 +514,23 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
           </button>
           <div>
             <h1 className="text-white font-bold text-lg">Чаты</h1>
-            <p className="text-xs text-[#8888a0]">{currentUser}</p>
+            <p className="text-xs text-[#8888a0] flex items-center gap-1.5">{getDisplayName(currentUser)} {renderBadge(currentUser)}</p>
           </div>
         </div>
-        <button
-          onClick={onLogout}
-          className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-red-400 active:text-red-400 hover:bg-red-400/10 active:bg-red-400/10 transition-all"
-        >
-          <LogOut className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setShowProfile(true)}
+            className={`p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] active:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all ${showProfile ? 'rotate-[120deg]' : 'rotate-0'}`}
+          >
+            <Settings2 className="w-5 h-5 transition-transform duration-500" />
+          </button>
+          <button
+            onClick={onLogout}
+            className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-red-400 active:text-red-400 hover:bg-red-400/10 active:bg-red-400/10 transition-all"
+          >
+            <LogOut className="w-5 h-5" />
+          </button>
+        </div>
       </div>
 
       {/* Notification banner */}
@@ -477,7 +668,7 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
               </div>
               <div className="flex-1 min-w-0 text-left">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-white font-semibold text-[15px]">{user}</h3>
+                  <h3 className="text-white font-semibold text-[15px] flex items-center gap-1.5">{getDisplayName(user)} {renderBadge(user)}</h3>
                   <div className="flex items-center gap-2">
                     {unreadCounts[dmId] > 0 && (
                       <div className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#7c6aff] flex items-center justify-center animate-fade-in-scale">
@@ -508,6 +699,17 @@ export default function ChatList({ currentUser, onLogout, onOpenChat, activeChat
           );
         })}
       </div>
+
+      {desktopToasts.length > 0 && (
+        <div className={`fixed bottom-4 z-[60] flex flex-col gap-2 pointer-events-none ${notifDesktopPosition === 'left' ? 'left-4' : 'right-4'}`}>
+          {desktopToasts.map((toast) => (
+            <div key={toast.id} className={`w-[280px] rounded-2xl border border-white/10 bg-[#12121e]/95 backdrop-blur-xl px-4 py-3 shadow-2xl ${notifDesktopPosition === 'left' ? 'animate-slide-in-left' : 'animate-slide-in-right'}`}>
+              <p className="text-white text-sm font-semibold">{toast.title}</p>
+              <p className="text-[#8888a0] text-xs mt-1 line-clamp-2">{toast.body}</p>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

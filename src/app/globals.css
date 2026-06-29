@@ -103,6 +103,73 @@ html, body {
     #0b0e17;
 }
 
+.call-overlay-host {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  background: #070912;
+}
+
+.call-hidden-host {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.call-mini-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  transform: translateX(-50%);
+  z-index: 170;
+  width: min(520px, calc(100vw - 24px));
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 22px;
+  background: rgba(16,19,30,0.94);
+  border: 1px solid rgba(255,255,255,0.12);
+  box-shadow: 0 18px 50px rgba(0,0,0,0.45);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.call-mini-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: rgba(255,255,255,0.05);
+  text-align: left;
+}
+
+.call-mini-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #20c997;
+  box-shadow: 0 0 0 5px rgba(32,201,151,0.12);
+  flex-shrink: 0;
+}
+
+.call-mini-end {
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: rgba(239,68,68,0.16);
+  color: #fca5a5;
+}
+
 /* Legacy: used by VideoCall, GroupCall, Login */
 .chat-container {
   position: fixed;
@@ -131,6 +198,30 @@ html, body {
   }
   .app-layout {
     flex-direction: column;
+  }
+}
+
+@media (max-width: 1024px) {
+  .app-layout {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    min-width: 100%;
+    height: 100%;
+    border-right: none;
+  }
+
+  .chat-panel-empty {
+    display: none !important;
+  }
+
+  .chat-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    overflow: hidden;
   }
 }
 
@@ -435,6 +526,35 @@ html, body {
 
   .nova-bottom-profile {
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+  }
+}
+
+@media (max-width: 480px) {
+  .nova-panel-header {
+    padding: 8px 10px;
+  }
+
+  .nova-panel-header p {
+    font-size: 11px;
+  }
+
+  .nova-search {
+    height: 38px;
+    border-radius: 13px;
+  }
+
+  .nova-section-title {
+    padding: 11px 8px 6px;
+    font-size: 10px;
+  }
+
+  .nova-mini-input,
+  .nova-mini-button {
+    height: 36px;
+  }
+
+  .chat-panel-empty {
+    display: none !important;
   }
 }
 

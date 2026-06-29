@@ -8,7 +8,7 @@ import ChatList from '@/components/ChatList';
 import Chat from '@/components/Chat';
 import VideoCall from '@/components/VideoCall';
 import GroupCall from '@/components/GroupCall';
-import { Download, Hash, Phone, PhoneOff, Rocket, Server, Wrench, X } from 'lucide-react';
+import { Download, Hash, Maximize2, Phone, PhoneOff, Rocket, Server, Wrench, X } from 'lucide-react';
 
 const USER_GRADIENTS: Record<string, string> = {
   'Андрей': 'from-blue-500 to-cyan-400',
@@ -94,6 +94,7 @@ export default function Home() {
   const [activeChat, setActiveChat] = useState<ActiveChat | null>(null);
   const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
   const [activeCall, setActiveCall] = useState<{ target: string; type: 'audio' | 'video'; isGroup: boolean; roomId?: string; title?: string } | null>(null);
+  const [callMinimized, setCallMinimized] = useState(false);
   const [avatars, setAvatars] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -170,6 +171,7 @@ export default function Home() {
       fbSet(ref(db, `calls/${activeCall.target}`), null);
     }
     setActiveCall(null);
+    setCallMinimized(false);
   };
 
   const handleLogin = (user: string) => {
@@ -214,29 +216,6 @@ export default function Home() {
     return <Login onSelect={handleLogin} />;
   }
 
-  // Active call — full screen overlay
-  if (activeCall) {
-    if (activeCall.isGroup) {
-      return (
-        <GroupCall
-          currentUser={currentUser}
-          callType={activeCall.type}
-          roomId={activeCall.roomId}
-          title={activeCall.title}
-          onEnd={() => setActiveCall(null)}
-        />
-      );
-    }
-    return (
-      <VideoCall
-        currentUser={currentUser}
-        otherUser={activeCall.target}
-        callType={activeCall.type}
-        onEnd={endCall}
-      />
-    );
-  }
-
   const renderCallerAvatar = (name: string) => {
     if (avatars[name]) {
       return <img src={avatars[name]} alt="" className="w-full h-full object-cover" />;
@@ -246,6 +225,46 @@ export default function Home() {
 
   return (
     <div className="app-layout">
+      {activeCall && (
+        activeCall.isGroup ? (
+          <div className={callMinimized ? 'call-hidden-host' : 'call-overlay-host'}>
+            <GroupCall
+              currentUser={currentUser}
+              callType={activeCall.type}
+              roomId={activeCall.roomId}
+              title={activeCall.title}
+              onMinimize={() => setCallMinimized(true)}
+              onEnd={() => { setActiveCall(null); setCallMinimized(false); }}
+            />
+          </div>
+        ) : (
+          <div className={callMinimized ? 'call-hidden-host' : 'call-overlay-host'}>
+            <VideoCall
+              currentUser={currentUser}
+              otherUser={activeCall.target}
+              callType={activeCall.type}
+              onEnd={endCall}
+            />
+          </div>
+        )
+      )}
+
+      {activeCall?.isGroup && callMinimized && (
+        <div className="call-mini-bar">
+          <button onClick={() => setCallMinimized(false)} className="call-mini-main">
+            <span className="call-mini-dot" />
+            <span className="min-w-0">
+              <span className="block text-white text-sm font-black truncate">{activeCall.title || 'Голосовой канал'}</span>
+              <span className="block text-[#20c997] text-xs">вы в голосе, можно писать в чатах</span>
+            </span>
+            <Maximize2 className="w-4 h-4 text-[#9aa3bd] shrink-0" />
+          </button>
+          <button onClick={() => { setActiveCall(null); setCallMinimized(false); }} className="call-mini-end">
+            <PhoneOff className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {showDesktopPrompt && (
         <div className="fixed top-4 right-4 z-[120] w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#7c6aff]/25 bg-[#12121e]/95 backdrop-blur-xl shadow-2xl shadow-[#7c6aff]/20 animate-slide-in-right">
           <div className="p-4 border-b border-white/10 flex items-start justify-between gap-3">
@@ -360,7 +379,7 @@ export default function Home() {
           onOpenUpdates={openUpdateModal}
           hasUnseenUpdate={hasUnseenUpdate}
           onOpenChat={(chatId, chatMode, dmUser) => setActiveChat({ chatId, chatMode, dmUser })}
-          onJoinVoice={(roomId, title) => setActiveCall({ target: '', type: 'audio', isGroup: true, roomId, title })}
+          onJoinVoice={(roomId, title) => { setActiveCall({ target: '', type: 'audio', isGroup: true, roomId, title }); setCallMinimized(false); }}
           activeChatId={activeChat?.chatId || null}
         />
       </div>
@@ -374,7 +393,7 @@ export default function Home() {
             chatMode={activeChat.chatMode}
             dmUser={activeChat.dmUser}
             onBack={() => setActiveChat(null)}
-            onStartCall={(target, type, isGroup) => setActiveCall({ target, type, isGroup })}
+            onStartCall={(target, type, isGroup) => { setActiveCall({ target, type, isGroup }); setCallMinimized(false); }}
           />
         </div>
       ) : (

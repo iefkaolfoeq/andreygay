@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { db } from '@/lib/firebase';
 import { ref, set, onValue, off, push, onChildAdded, remove, get } from 'firebase/database';
-import { PhoneOff, Mic, MicOff, Video, VideoOff, Users } from 'lucide-react';
+import { PhoneOff, Mic, MicOff, Video, VideoOff, Users, Minimize2 } from 'lucide-react';
 
 const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик', 'Ангелина', 'Динара', 'Гузель', 'Хариза'];
 
@@ -31,10 +31,11 @@ interface GroupCallProps {
   callType: 'audio' | 'video';
   roomId?: string;
   title?: string;
+  onMinimize?: () => void;
   onEnd: (reason?: string) => void;
 }
 
-export default function GroupCall({ currentUser, callType, roomId = 'legacy', title = 'Голосовой канал', onEnd }: GroupCallProps) {
+export default function GroupCall({ currentUser, callType, roomId = 'legacy', title = 'Голосовой канал', onMinimize, onEnd }: GroupCallProps) {
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(callType === 'audio');
   const [callDuration, setCallDuration] = useState(0);
@@ -424,15 +425,24 @@ export default function GroupCall({ currentUser, callType, roomId = 'legacy', ti
   };
 
   return (
-    <div className="chat-container bg-[#0a0a12] safe-top">
+    <div className="chat-container bg-[#070912] safe-top">
+      <div className="absolute top-3 right-3 sm:top-5 sm:right-5 z-20 safe-top">
+        <button
+          onClick={onMinimize}
+          className="w-11 h-11 rounded-2xl bg-white/8 border border-white/10 text-[#c8d0ea] hover:text-white hover:bg-white/12 flex items-center justify-center transition-all"
+          title="Свернуть звонок"
+        >
+          <Minimize2 className="w-5 h-5" />
+        </button>
+      </div>
       <div className="flex-1 relative min-h-0 flex items-center justify-center">
         <div className="text-center w-full px-4">
           {/* Group icon + info */}
-          <div className="mb-6">
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center mx-auto mb-4 glow-accent animate-gradient">
+          <div className="mb-5 sm:mb-6">
+            <div className="w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-[28px] bg-[#5865f2] flex items-center justify-center mx-auto mb-4 shadow-2xl shadow-[#5865f2]/25">
               <Users className="w-9 h-9 text-white" />
             </div>
-            <h2 className="text-2xl font-bold text-white mb-1">{title}</h2>
+            <h2 className="text-xl sm:text-2xl font-black text-white mb-1">{title}</h2>
             <p className="text-[#8888a0]">{formatDuration(callDuration)}</p>
           </div>
 
@@ -492,7 +502,7 @@ export default function GroupCall({ currentUser, callType, roomId = 'legacy', ti
       </div>
 
       {/* Controls */}
-      <div className="absolute bottom-0 left-0 right-0 pb-8 sm:pb-10 pt-16 sm:pt-20 bg-gradient-to-t from-black/80 to-transparent safe-bottom">
+      <div className="absolute bottom-0 left-0 right-0 pb-6 sm:pb-10 pt-14 sm:pt-20 bg-gradient-to-t from-black/80 to-transparent safe-bottom">
         <div className="flex items-center justify-center gap-4 sm:gap-5">
           <button
             onClick={toggleMute}

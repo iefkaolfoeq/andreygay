@@ -10,7 +10,6 @@ import VideoCall from '@/components/VideoCall';
 import GroupCall from '@/components/GroupCall';
 import { Download, Hash, Phone, PhoneOff, Rocket, Server, Wrench, X } from 'lucide-react';
 
-const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик', 'Ангелина', 'Динара', 'Гузель', 'Хариза'];
 const USER_GRADIENTS: Record<string, string> = {
   'Андрей': 'from-blue-500 to-cyan-400',
   'Влад': 'from-purple-500 to-pink-400',
@@ -47,6 +46,8 @@ interface IncomingCall {
   from: string;
   type: 'audio' | 'video';
   isGroup?: boolean;
+  roomId?: string;
+  title?: string;
 }
 
 export default function Home() {
@@ -58,13 +59,21 @@ export default function Home() {
 
   // Restore session from localStorage
   useEffect(() => {
-    try {
+    const restore = async () => {
+      try {
       const saved = localStorage.getItem('currentUser');
-      if (saved && ALL_USERS.includes(saved)) {
-        setCurrentUser(saved);
+      if (saved) {
+        const snap = await get(ref(db, `users/${saved}`));
+        if (snap.exists()) {
+          setCurrentUser(saved);
+        } else {
+          localStorage.removeItem('currentUser');
+        }
       }
-    } catch {}
-    setLoaded(true);
+      } catch {}
+      setLoaded(true);
+    };
+    restore();
   }, []);
 
   // Block native copy, cut globally
@@ -84,7 +93,7 @@ export default function Home() {
 
   const [activeChat, setActiveChat] = useState<ActiveChat | null>(null);
   const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
-  const [activeCall, setActiveCall] = useState<{ target: string; type: 'audio' | 'video'; isGroup: boolean } | null>(null);
+  const [activeCall, setActiveCall] = useState<{ target: string; type: 'audio' | 'video'; isGroup: boolean; roomId?: string; title?: string } | null>(null);
   const [avatars, setAvatars] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -127,7 +136,7 @@ export default function Home() {
     onValue(callRef, (snapshot) => {
       const data = snapshot.val();
       if (data && data.status === 'ringing' && !activeCall) {
-        setIncomingCall({ from: data.from, type: data.type, isGroup: data.isGroup || false });
+        setIncomingCall({ from: data.from, type: data.type, isGroup: data.isGroup || false, roomId: data.roomId, title: data.title });
       } else if (!data) {
         setIncomingCall(null);
       }
@@ -141,7 +150,7 @@ export default function Home() {
     // Check if group call
     const gcSnap = await get(ref(db, 'groupCall/participants'));
     if (gcSnap.exists()) {
-      setActiveCall({ target: '', type: incomingCall.type, isGroup: true });
+      setActiveCall({ target: '', type: incomingCall.type, isGroup: true, roomId: incomingCall.roomId, title: incomingCall.title });
     } else {
       setActiveCall({ target: incomingCall.from, type: incomingCall.type, isGroup: false });
     }
@@ -212,6 +221,8 @@ export default function Home() {
         <GroupCall
           currentUser={currentUser}
           callType={activeCall.type}
+          roomId={activeCall.roomId}
+          title={activeCall.title}
           onEnd={() => setActiveCall(null)}
         />
       );
@@ -349,6 +360,7 @@ export default function Home() {
           onOpenUpdates={openUpdateModal}
           hasUnseenUpdate={hasUnseenUpdate}
           onOpenChat={(chatId, chatMode, dmUser) => setActiveChat({ chatId, chatMode, dmUser })}
+          onJoinVoice={(roomId, title) => setActiveCall({ target: '', type: 'audio', isGroup: true, roomId, title })}
           activeChatId={activeChat?.chatId || null}
         />
       </div>

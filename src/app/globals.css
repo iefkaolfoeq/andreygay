@@ -357,16 +357,43 @@ html, body {
   background: rgba(0,0,0,0.18);
 }
 
+.nova-mini-input {
+  min-width: 0;
+  flex: 1;
+  height: 38px;
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 14px;
+  background: rgba(0,0,0,0.22);
+  color: white;
+  padding: 0 12px;
+  outline: none;
+  font-size: 14px !important;
+}
+
+.nova-mini-button {
+  min-width: 42px;
+  height: 38px;
+  border-radius: 14px;
+  background: #5865f2;
+  color: white;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
 @media (max-width: 768px) {
   .nova-shell {
     grid-template-columns: 1fr;
-    grid-template-rows: 74px minmax(0, 1fr);
+    grid-template-rows: 62px minmax(0, 1fr);
   }
 
   .nova-server-rail {
     flex-direction: row;
     justify-content: flex-start;
-    padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px 8px;
+    padding: calc(env(safe-area-inset-top, 0px) + 7px) 8px 6px;
     border-right: 0;
     border-bottom: 1px solid rgba(255,255,255,0.07);
     overflow-x: auto;
@@ -376,9 +403,10 @@ html, body {
   .nova-user-orb,
   .nova-server-button,
   .nova-server-icon {
-    width: 48px;
-    height: 48px;
-    min-width: 48px;
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    border-radius: 15px;
   }
 
   .nova-server-button::before,
@@ -392,7 +420,17 @@ html, body {
 
   .nova-panel-header {
     min-height: auto;
-    padding: 14px 12px 12px;
+    padding: 10px 12px 10px;
+  }
+
+  .nova-panel-header h1 {
+    font-size: 18px;
+  }
+
+  .nova-channel-row,
+  .nova-dm-row {
+    min-height: 52px;
+    padding: 8px 9px;
   }
 
   .nova-bottom-profile {

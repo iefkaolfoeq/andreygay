@@ -1,271 +1,145 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { db } from '@/lib/firebase';
-import { ref, get, set as fbSet } from 'firebase/database';
-import { MessageCircle, Lock, Eye, EyeOff, ArrowLeft, Sparkles, Shield } from 'lucide-react';
+import { get, ref, set as fbSet } from 'firebase/database';
+import { Lock, LogIn, MessageCircle, Sparkles, UserPlus } from 'lucide-react';
 
 interface LoginProps {
   onSelect: (user: string) => void;
 }
 
-const USERS = [
-  { name: 'Андрей', gradient: 'from-blue-500 to-cyan-400', letter: 'А', emoji: '🔵' },
-  { name: 'Влад', gradient: 'from-purple-500 to-pink-400', letter: 'В', emoji: '🟣' },
-  { name: 'Эмиль', gradient: 'from-orange-500 to-yellow-400', letter: 'Э', emoji: '🟠' },
-  { name: 'Эдик', gradient: 'from-emerald-500 to-teal-400', letter: 'Э', emoji: '🟢' },
-  { name: 'Ангелина', gradient: 'from-fuchsia-500 to-rose-400', letter: 'А', emoji: '🌸' },
-  { name: 'Динара', gradient: 'from-indigo-500 to-violet-400', letter: 'Д', emoji: '💜' },
-  { name: 'Гузель', gradient: 'from-teal-500 to-cyan-400', letter: 'Г', emoji: '💎' },
-  { name: 'Хариза', gradient: 'from-amber-500 to-orange-400', letter: 'Х', emoji: '✨' },
-];
-
-function FloatingOrbs() {
-  return (
-    <div className="fixed inset-0 overflow-hidden pointer-events-none">
-      <div className="absolute -top-32 -left-32 w-64 h-64 rounded-full bg-[#7c6aff]/10 blur-[100px] animate-float" />
-      <div className="absolute -bottom-32 -right-32 w-80 h-80 rounded-full bg-[#ff6ab0]/10 blur-[120px] animate-float" style={{ animationDelay: '1s' }} />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full bg-[#00d4aa]/5 blur-[150px] animate-float" style={{ animationDelay: '2s' }} />
-      {/* Small particles */}
-      {[...Array(6)].map((_, i) => (
-        <div
-          key={i}
-          className="absolute w-1 h-1 rounded-full bg-[#7c6aff]/30"
-          style={{
-            top: `${15 + i * 15}%`,
-            left: `${10 + i * 16}%`,
-            animation: `float ${3 + i * 0.5}s ease-in-out infinite`,
-            animationDelay: `${i * 0.3}s`,
-          }}
-        />
-      ))}
-    </div>
-  );
+function normalizeLogin(value: string) {
+  return value.trim().toLowerCase().replace(/[^a-z0-9_а-яё-]/gi, '').slice(0, 24);
 }
 
 export default function Login({ onSelect }: LoginProps) {
-  const [selectedUser, setSelectedUser] = useState<string | null>(null);
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [hasPassword, setHasPassword] = useState<boolean | null>(null);
-  const [showPassword, setShowPassword] = useState(false);
+  const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [avatars, setAvatars] = useState<Record<string, string>>({});
-  const [shake, setShake] = useState(false);
 
-  useEffect(() => {
-    // Instant load from cache
-    try {
-      const cached = localStorage.getItem('avatars');
-      if (cached) setAvatars(JSON.parse(cached));
-    } catch {}
-    // Then refresh from Firebase
-    USERS.forEach(async (u) => {
-      const snap = await get(ref(db, `profiles/${u.name}/avatar`));
-      if (snap.exists()) {
-        setAvatars((prev) => {
-          const next = { ...prev, [u.name]: snap.val() };
-          try { localStorage.setItem('avatars', JSON.stringify(next)); } catch {}
-          return next;
-        });
-      }
-    });
-  }, []);
-
-  const handleUserClick = async (name: string) => {
-    setSelectedUser(name);
-    setPassword('');
-    setConfirmPassword('');
+  const submit = async () => {
+    const cleanLogin = normalizeLogin(login);
     setError('');
+    if (cleanLogin.length < 3) { setError('Логин минимум 3 символа'); return; }
+    if (password.length < 3) { setError('Пароль минимум 3 символа'); return; }
+    if (mode === 'register' && password !== confirm) { setError('Пароли не совпадают'); return; }
+
     setLoading(true);
     try {
-      const snap = await get(ref(db, `profiles/${name}/password`));
-      setHasPassword(snap.exists());
-    } catch {
-      setHasPassword(false);
-    }
-    setLoading(false);
-  };
+      const userRef = ref(db, `users/${cleanLogin}`);
+      const snap = await get(userRef);
 
-  const triggerError = (msg: string) => {
-    setError(msg);
-    setShake(true);
-    setTimeout(() => setShake(false), 500);
-  };
-
-  const handleSubmit = async () => {
-    if (!selectedUser) return;
-    setError('');
-
-    if (!hasPassword) {
-      if (password.length < 3) { triggerError('Минимум 3 символа'); return; }
-      if (password !== confirmPassword) { triggerError('Пароли не совпадают'); return; }
-      setLoading(true);
-      try {
-        await fbSet(ref(db, `profiles/${selectedUser}/password`), password);
-        onSelect(selectedUser);
-      } catch { triggerError('Ошибка сохранения'); }
-      setLoading(false);
-    } else {
-      setLoading(true);
-      try {
-        const snap = await get(ref(db, `profiles/${selectedUser}/password`));
-        if (snap.val() === password) {
-          onSelect(selectedUser);
-        } else {
-          triggerError('Неверный пароль');
+      if (mode === 'register') {
+        if (snap.exists()) {
+          setError('Такой логин уже занят');
+          return;
         }
-      } catch { triggerError('Ошибка проверки'); }
+        await fbSet(userRef, {
+          login: cleanLogin,
+          password,
+          createdAt: Date.now(),
+        });
+        onSelect(cleanLogin);
+        return;
+      }
+
+      if (!snap.exists()) {
+        setError('Такого аккаунта нет');
+        return;
+      }
+      if (snap.val()?.password !== password) {
+        setError('Неверный пароль');
+        return;
+      }
+      onSelect(cleanLogin);
+    } catch {
+      setError('Не удалось войти. Проверь интернет или Firebase.');
+    } finally {
       setLoading(false);
     }
   };
 
-  // Password screen
-  if (selectedUser && hasPassword !== null) {
-    const user = USERS.find((u) => u.name === selectedUser)!;
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#0a0a12] p-4 relative">
-        <FloatingOrbs />
-        <div className={`w-full max-w-sm relative z-10 animate-fade-in-scale ${shake ? 'animate-[headShake_0.5s_ease-in-out]' : ''}`}>
-          <button
-            onClick={() => { setSelectedUser(null); setHasPassword(null); }}
-            className="flex items-center gap-2 text-[#8888a0] hover:text-white transition-colors mb-8 group"
-          >
-            <ArrowLeft className="w-5 h-5 group-hover:-translate-x-1 transition-transform" />
-            <span className="text-sm">Назад</span>
-          </button>
-
-          <div className="text-center mb-8">
-            <div className="relative inline-block">
-              {avatars[selectedUser] ? (
-                <img src={avatars[selectedUser]} alt={selectedUser} className="w-24 h-24 rounded-2xl object-cover mx-auto mb-4 ring-2 ring-[#7c6aff]/30 ring-offset-2 ring-offset-[#0a0a12]" />
-              ) : (
-                <div className={`w-24 h-24 rounded-2xl bg-gradient-to-br ${user.gradient} flex items-center justify-center text-white text-4xl font-bold mx-auto mb-4 glow-accent animate-gradient`}>
-                  {user.letter}
-                </div>
-              )}
-              <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#161625] border-2 border-[#7c6aff]/30 flex items-center justify-center">
-                <Shield className="w-3.5 h-3.5 text-[#7c6aff]" />
-              </div>
-            </div>
-            <h2 className="text-2xl font-bold text-white mb-1 mt-2">{selectedUser}</h2>
-            <p className="text-[#8888a0] text-sm">
-              {hasPassword ? 'Введите пароль для входа' : 'Придумайте пароль для защиты'}
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            <div className="relative group">
-              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-[#555] group-focus-within:text-[#7c6aff] transition-colors" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => { setPassword(e.target.value); setError(''); }}
-                onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
-                placeholder="Пароль"
-                className="w-full bg-[#12121e] border border-[#252536] rounded-xl pl-11 pr-11 py-3.5 text-white placeholder-[#444] focus:outline-none focus:border-[#7c6aff]/50 focus:shadow-[0_0_0_3px_rgba(124,106,255,0.1)] transition-all text-[16px]"
-                autoFocus
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#555] hover:text-[#8888a0] transition-colors"
-              >
-                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-              </button>
-            </div>
-
-            {!hasPassword && (
-              <div className="relative group animate-fade-in-up">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-[#555] group-focus-within:text-[#7c6aff] transition-colors" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={(e) => { setConfirmPassword(e.target.value); setError(''); }}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
-                  placeholder="Повторите пароль"
-                  className="w-full bg-[#12121e] border border-[#252536] rounded-xl pl-11 pr-4 py-3.5 text-white placeholder-[#444] focus:outline-none focus:border-[#7c6aff]/50 focus:shadow-[0_0_0_3px_rgba(124,106,255,0.1)] transition-all text-[16px]"
-                  autoComplete="off"
-                />
-              </div>
-            )}
-
-            {error && (
-              <p className="text-red-400 text-sm text-center animate-fade-in-up">{error}</p>
-            )}
-
-            <button
-              onClick={handleSubmit}
-              disabled={loading || !password}
-              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#7c6aff] via-[#9b6aff] to-[#7c6aff] animate-gradient text-white font-semibold hover:shadow-lg hover:shadow-[#7c6aff]/25 active:scale-[0.97] transition-all disabled:opacity-30 disabled:hover:shadow-none glow-accent"
-            >
-              {loading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Загрузка...
-                </span>
-              ) : hasPassword ? 'Войти' : 'Сохранить и войти'}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // User selection screen
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0a0a12] p-4 relative">
-      <FloatingOrbs />
-      <div className="w-full max-w-md relative z-10">
-        <div className="text-center mb-10 animate-fade-in-up">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] mb-6 glow-accent animate-float animate-gradient">
+    <div className="min-h-[100dvh] bg-[#070912] flex items-center justify-center p-4 relative overflow-hidden">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(88,101,242,0.24),transparent_34%),radial-gradient(circle_at_70%_75%,rgba(32,201,151,0.14),transparent_34%)]" />
+      <div className="w-full max-w-sm relative z-10">
+        <div className="text-center mb-8">
+          <div className="w-20 h-20 rounded-[28px] bg-[#5865f2] flex items-center justify-center mx-auto mb-5 shadow-2xl shadow-[#5865f2]/25">
             <MessageCircle className="w-10 h-10 text-white" />
           </div>
-          <h1 className="text-4xl font-black text-white mb-2">
-            <span className="text-gradient">Nova Messenger</span>
-          </h1>
-          <p className="text-[#8888a0] text-sm flex items-center justify-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-[#7c6aff]" />
-            Выбери аккаунт и залетай на сервер
-            <Sparkles className="w-4 h-4 text-[#ff6ab0]" />
+          <h1 className="text-white text-4xl font-black">Nova</h1>
+          <p className="text-[#8b93ad] text-sm mt-2 flex items-center justify-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#7dd3fc]" />
+            Вход по логину и паролю
           </p>
         </div>
 
-        <div className="space-y-3">
-          {USERS.map((user, i) => (
-            <button
-              key={user.name}
-              onClick={() => handleUserClick(user.name)}
-              className="w-full group relative overflow-hidden rounded-2xl bg-[#12121e] border border-[#1e1e30] p-5 text-left transition-all duration-300 hover:border-[#7c6aff]/40 hover-lift border-glow animate-fade-in-up"
-              style={{ animationDelay: `${i * 0.1}s` }}
-            >
-              {/* Shimmer effect on hover */}
-              <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 animate-shimmer" />
-              <div className="flex items-center gap-4 relative z-10">
-                {avatars[user.name] ? (
-                  <img src={avatars[user.name]} alt={user.name} className="w-14 h-14 rounded-xl object-cover shrink-0 ring-2 ring-white/5 group-hover:ring-[#7c6aff]/30 transition-all" />
-                ) : (
-                  <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${user.gradient} flex items-center justify-center text-white text-xl font-bold shrink-0 group-hover:shadow-lg transition-shadow animate-gradient`}>
-                    {user.letter}
-                  </div>
-                )}
-                <div className="flex-1">
-                  <div className="text-lg font-semibold text-white group-hover:text-gradient transition-colors">
-                    {user.name}
-                  </div>
-                  <div className="text-sm text-[#8888a0] group-hover:text-[#aaa] transition-colors">Войти в Nova как {user.name}</div>
-                </div>
-                <ArrowLeft className="w-5 h-5 text-[#333] rotate-180 group-hover:text-[#7c6aff] group-hover:translate-x-1 transition-all" />
-              </div>
+        <div className="rounded-[28px] border border-white/10 bg-[#10131e]/90 backdrop-blur-xl p-4 shadow-2xl">
+          <div className="grid grid-cols-2 gap-2 mb-4">
+            <button onClick={() => setMode('login')} className={`rounded-2xl py-2.5 text-sm font-bold ${mode === 'login' ? 'bg-[#5865f2] text-white' : 'bg-white/[0.05] text-[#9aa3bd]'}`}>
+              Войти
             </button>
-          ))}
-        </div>
+            <button onClick={() => setMode('register')} className={`rounded-2xl py-2.5 text-sm font-bold ${mode === 'register' ? 'bg-[#5865f2] text-white' : 'bg-white/[0.05] text-[#9aa3bd]'}`}>
+              Регистрация
+            </button>
+          </div>
 
-        <p className="text-center text-[#333] text-xs mt-8 animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
-          Nova 2.0 • servers, chats, calls
-        </p>
+          <label className="block rounded-2xl border border-white/10 bg-black/20 px-3 py-2.5 mb-3">
+            <span className="text-xs text-[#7f869d]">Логин</span>
+            <input
+              value={login}
+              onChange={(e) => setLogin(normalizeLogin(e.target.value))}
+              onKeyDown={(e) => e.key === 'Enter' && submit()}
+              className="w-full bg-transparent outline-none text-white mt-1"
+              placeholder="например: andrey"
+              autoFocus
+              autoComplete="username"
+            />
+          </label>
+
+          <label className="block rounded-2xl border border-white/10 bg-black/20 px-3 py-2.5 mb-3">
+            <span className="text-xs text-[#7f869d] flex items-center gap-1.5"><Lock className="w-3.5 h-3.5" /> Пароль</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && submit()}
+              className="w-full bg-transparent outline-none text-white mt-1"
+              placeholder="пароль"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            />
+          </label>
+
+          {mode === 'register' && (
+            <label className="block rounded-2xl border border-white/10 bg-black/20 px-3 py-2.5 mb-3">
+              <span className="text-xs text-[#7f869d]">Повтори пароль</span>
+              <input
+                type="password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && submit()}
+                className="w-full bg-transparent outline-none text-white mt-1"
+                placeholder="ещё раз"
+                autoComplete="new-password"
+              />
+            </label>
+          )}
+
+          {error && <p className="text-red-300 text-sm text-center mb-3">{error}</p>}
+
+          <button
+            onClick={submit}
+            disabled={loading}
+            className="w-full rounded-2xl bg-[#5865f2] py-3.5 text-white font-black flex items-center justify-center gap-2 disabled:opacity-60 active:scale-[0.98] transition-all"
+          >
+            {mode === 'login' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+            {loading ? 'Проверяю...' : mode === 'login' ? 'Войти' : 'Создать аккаунт'}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -29,10 +29,12 @@ const ICE_SERVERS: RTCConfiguration = {
 interface GroupCallProps {
   currentUser: string;
   callType: 'audio' | 'video';
+  roomId?: string;
+  title?: string;
   onEnd: (reason?: string) => void;
 }
 
-export default function GroupCall({ currentUser, callType, onEnd }: GroupCallProps) {
+export default function GroupCall({ currentUser, callType, roomId = 'legacy', title = 'Голосовой канал', onEnd }: GroupCallProps) {
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(callType === 'audio');
   const [callDuration, setCallDuration] = useState(0);
@@ -50,6 +52,7 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
   const callStartTime = useRef<number>(Date.now());
   const soloTimer = useRef<NodeJS.Timeout | null>(null);
   const isCleanedUp = useRef(false);
+  const callPath = `voiceRooms/${roomId.replace(/[.#$\[\]\/]/g, '_')}`;
 
   // Load avatars from cache
   useEffect(() => {
@@ -70,16 +73,18 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
   // Join group call + cleanup on unmount
   useEffect(() => {
     // Mark self as participant
-    set(ref(db, `groupCall/participants/${currentUser}`), true);
+    set(ref(db, `${callPath}/type`), callType);
+    set(ref(db, `${callPath}/title`), title);
+    set(ref(db, `${callPath}/participants/${currentUser}`), true);
 
     return () => {
       leaveCall();
     };
-  }, [currentUser]);
+  }, [currentUser, callPath, callType, title]);
 
   // Listen to participants
   useEffect(() => {
-    const participantsRef = ref(db, 'groupCall/participants');
+    const participantsRef = ref(db, `${callPath}/participants`);
     onValue(participantsRef, (snap) => {
       const data = snap.val();
       if (data) {
@@ -93,7 +98,7 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
       }
     });
     return () => off(participantsRef);
-  }, []);
+  }, [callPath]);
 
   // Solo timeout: if alone for 5 min → kick
   useEffect(() => {
@@ -261,7 +266,7 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
     };
 
     // ICE candidates
-    const candidatesRef = ref(db, `groupCall/rooms/${roomId}/candidates/${currentUser}`);
+    const candidatesRef = ref(db, `${callPath}/rooms/${roomId}/candidates/${currentUser}`);
     pc.onicecandidate = (event) => {
       if (event.candidate) {
         push(candidatesRef, event.candidate.toJSON());
@@ -269,7 +274,7 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
     };
 
     // Listen for remote ICE candidates
-    const remoteCandidatesRef = ref(db, `groupCall/rooms/${roomId}/candidates/${peer}`);
+    const remoteCandidatesRef = ref(db, `${callPath}/rooms/${roomId}/candidates/${peer}`);
     const candidateBuffer: RTCIceCandidateInit[] = [];
 
     onChildAdded(remoteCandidatesRef, (snapshot) => {
@@ -294,14 +299,14 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
     };
 
     // Signaling
-    const offerRef = ref(db, `groupCall/rooms/${roomId}/offer`);
-    const answerRef = ref(db, `groupCall/rooms/${roomId}/answer`);
+    const offerRef = ref(db, `${callPath}/rooms/${roomId}/offer`);
+    const answerRef = ref(db, `${callPath}/rooms/${roomId}/answer`);
 
     if (isInitiator) {
       (async () => {
         try {
           await remove(answerRef);
-          await remove(ref(db, `groupCall/rooms/${roomId}/candidates`));
+          await remove(ref(db, `${callPath}/rooms/${roomId}/candidates`));
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
           await set(offerRef, { type: offer.type, sdp: offer.sdp });
@@ -365,13 +370,13 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
     audioElements.current.clear();
 
     // Remove self from participants
-    remove(ref(db, `groupCall/participants/${currentUser}`));
+    remove(ref(db, `${callPath}/participants/${currentUser}`));
 
     // Check if we're the last one — if so, clean up the whole call
-    get(ref(db, 'groupCall/participants')).then((snap) => {
+    get(ref(db, `${callPath}/participants`)).then((snap) => {
       const data = snap.val();
       if (!data || Object.keys(data).length === 0) {
-        remove(ref(db, 'groupCall'));
+        remove(ref(db, callPath));
       }
     });
   };
@@ -427,7 +432,7 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
             <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] flex items-center justify-center mx-auto mb-4 glow-accent animate-gradient">
               <Users className="w-9 h-9 text-white" />
             </div>
-            <h2 className="text-2xl font-bold text-white mb-1">Групповой звонок</h2>
+            <h2 className="text-2xl font-bold text-white mb-1">{title}</h2>
             <p className="text-[#8888a0]">{formatDuration(callDuration)}</p>
           </div>
 

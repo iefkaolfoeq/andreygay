@@ -29,9 +29,8 @@ import {
   Mic,
   Sparkles,
   Copy,
+  Hash,
 } from 'lucide-react';
-
-const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик', 'Ангелина', 'Динара', 'Гузель', 'Хариза'];
 
 const USER_GRADIENTS: Record<string, string> = {
   'Андрей': 'from-blue-500 to-cyan-400',
@@ -81,20 +80,9 @@ const EMOJI_LIST = [
 
 const REACTION_EMOJIS = ['👍','❤️','😂','🔥','😢','👎','💯','😡'];
 const EMOJI_PANEL_H = 300;
-const CONTEXT_MENU_W = 240;
+const CONTEXT_MENU_W = 268;
 const CONTEXT_MENU_H = 220;
 const AI_NAME = 'ИИ Помощник';
-
-const CHANNEL_TITLES: Record<string, string> = {
-  messages: 'Общий чат',
-  'codeyard/general': '# главная',
-  'codeyard/bugs': '# баги-и-фиксы',
-  'codeyard/ideas': '# идеи',
-  'afterdark/lounge': '# лаунж',
-  'afterdark/media': '# медиа',
-  'schoolyard/homework': '# домашка',
-  'schoolyard/voice': '# созвон',
-};
 
 function getAIResponse(msg: string): string {
   const l = msg.toLowerCase().trim();
@@ -185,7 +173,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   const recordingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const prevMsgCount = useRef(0);
 
-  const otherUsers = ALL_USERS.filter((u) => u !== currentUser);
+  const otherUsers = dmUser && dmUser !== AI_NAME ? [dmUser] : [];
 
   // VisualViewport: height + translateY approach (real Telegram-style)
   // Pin container to visual viewport so keyboard never covers it
@@ -297,24 +285,15 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
       const cachedProfiles = localStorage.getItem('profiles_cache');
       if (cachedProfiles) setProfiles(JSON.parse(cachedProfiles));
     } catch {}
-    ALL_USERS.forEach(async (u) => {
-      const snap = await get(ref(db, `profiles/${u}/avatar`));
-      if (snap.exists()) {
-        setAvatars((prev) => {
-          const next = { ...prev, [u]: snap.val() };
-          try { localStorage.setItem('avatars', JSON.stringify(next)); } catch {}
-          return next;
+    onValue(ref(db, 'users'), (snap) => {
+      const data = snap.val() || {};
+      setProfiles((prev) => {
+        const next = { ...prev };
+        Object.keys(data).forEach((login) => {
+          next[login] = { ...(next[login] || {}), nickname: login };
         });
-      }
-
-      const profileSnap = await get(ref(db, `profiles/${u}`));
-      if (profileSnap.exists()) {
-        setProfiles((prev) => {
-          const next = { ...prev, [u]: profileSnap.val() || {} };
-          try { localStorage.setItem('profiles_cache', JSON.stringify(next)); } catch {}
-          return next;
-        });
-      }
+        return next;
+      });
     });
   }, []);
 
@@ -329,7 +308,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
   // Listen for messages — path depends on chatMode
   const msgPath = chatMode === 'group'
-    ? (chatId === 'messages' ? 'messages' : `serverMessages/${chatId}`)
+    ? `serverMessages/${chatId}`
     : `dm/${chatId}`;
   useEffect(() => {
     const messagesRef = ref(db, msgPath);
@@ -428,9 +407,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     if (replyTo) payload.replyTo = { id: replyTo.id, text: replyTo.text, sender: replyTo.sender, image: replyTo.image || null };
     await push(messagesRef, payload);
     // Increment unread for recipients
-    if (chatMode === 'group') {
-      otherUsers.forEach(u => runTransaction(ref(db, `unread/${u}/messages`), (c: number | null) => (c || 0) + 1));
-    } else if (dmUser && dmUser !== AI_NAME) {
+    if (dmUser && dmUser !== AI_NAME) {
       runTransaction(ref(db, `unread/${dmUser}/${chatId}`), (c: number | null) => (c || 0) + 1);
     }
     const sentText = newMessage.trim();
@@ -550,9 +527,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
           const p: any = { sender: currentUser, timestamp: Date.now(), audio: base64 };
           if (replyTo) { p.replyTo = { id: replyTo.id, text: replyTo.text, sender: replyTo.sender }; setReplyTo(null); }
           await push(messagesRef, p);
-          if (chatMode === 'group') {
-            otherUsers.forEach(u => runTransaction(ref(db, `unread/${u}/messages`), (c: number | null) => (c || 0) + 1));
-          } else if (dmUser && dmUser !== AI_NAME) {
+          if (dmUser && dmUser !== AI_NAME) {
             runTransaction(ref(db, `unread/${dmUser}/${chatId}`), (c: number | null) => (c || 0) + 1);
           }
         };
@@ -675,7 +650,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   };
 
   // Header info
-  const headerTitle = chatMode === 'dm' ? dmDisplayName : (CHANNEL_TITLES[chatId] || '# канал');
+  const headerTitle = chatMode === 'dm' ? dmDisplayName : `# ${chatId.split('/').pop() || 'канал'}`;
   const headerSub = chatMode === 'dm'
     ? (typingNames.includes(dmUser!) ? null : (dmUser === AI_NAME ? 'бот' : (onlineUsers[dmUser!] ? 'в сети' : 'не в сети')))
     : null;
@@ -683,7 +658,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   const groupTyping = chatMode === 'group' && typingNames.length > 0;
 
   return (
-    <div ref={containerRef} className="relative flex flex-col h-full overflow-hidden" style={{ willChange: 'height, transform' }}>
+    <div ref={containerRef} className="relative flex flex-col h-full overflow-hidden bg-[#070912]" style={{ willChange: 'height, transform' }}>
       {chatMode === 'dm' && dmUser && showDmProfile && (
         <div className="fixed inset-0 z-[140] bg-black/70 backdrop-blur-md flex items-center justify-center px-4" onClick={() => setShowDmProfile(false)}>
           <div className="glass-strong w-full max-w-sm rounded-[28px] border border-white/10 shadow-2xl shadow-[#7c6aff]/20 p-6 animate-fade-in-scale" onClick={(e) => e.stopPropagation()}>
@@ -707,7 +682,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between px-2 sm:px-6 py-3 sm:py-4 glass-strong border-b border-white/5 safe-top shrink-0 z-10">
+      <div className="flex items-center justify-between px-2 sm:px-5 py-2.5 sm:py-3 bg-[#10131e]/95 border-b border-white/10 safe-top shrink-0 z-10">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button onClick={onBack} className="p-2 rounded-xl text-[#8888a0] hover:text-white hover:bg-white/5 active:bg-white/10 transition-all shrink-0">
             <ArrowLeft className="w-5 h-5" />
@@ -719,7 +694,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
                 <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#12121e] ${dmUser === AI_NAME || onlineUsers[dmUser] ? 'bg-emerald-400 glow-green' : 'bg-gray-600'}`} />
               </div>
               <div className="min-w-0">
-                <h2 className="text-white font-semibold text-base truncate">{headerTitle}</h2>
+                <h2 className="text-white font-black text-base truncate">{headerTitle}</h2>
                 <p className="text-xs text-[#8888a0] flex items-center gap-1">
                   {dmTyping || groupTyping ? (
                     <>
@@ -748,7 +723,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
                 </div>
               </div>
               <div className="min-w-0">
-                <h2 className="text-white font-semibold text-base truncate">{headerTitle}</h2>
+                <h2 className="text-white font-black text-base truncate">{headerTitle}</h2>
                 <p className="text-xs text-[#8888a0] flex items-center gap-1">
                   {dmTyping || groupTyping ? (
                     <>
@@ -772,24 +747,26 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
           )}
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
-          <button
-            onClick={() => handleCall('audio')}
-            className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] active:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all"
-          >
-            <Phone className="w-5 h-5" />
-          </button>
-          <button
-            onClick={() => handleCall('video')}
-            className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#7c6aff] active:text-[#7c6aff] hover:bg-[#7c6aff]/10 active:bg-[#7c6aff]/10 transition-all"
-          >
-            <Video className="w-5 h-5" />
-          </button>
-        </div>
+        {chatMode === 'dm' && (
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              onClick={() => handleCall('audio')}
+              className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#5865f2] active:text-[#5865f2] hover:bg-[#5865f2]/10 active:bg-[#5865f2]/10 transition-all"
+            >
+              <Phone className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => handleCall('video')}
+              className="p-3 sm:p-2.5 rounded-xl text-[#8888a0] hover:text-[#5865f2] active:text-[#5865f2] hover:bg-[#5865f2]/10 active:bg-[#5865f2]/10 transition-all"
+            >
+              <Video className="w-5 h-5" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Join group call banner */}
-      {chatMode === 'group' && groupCallActive && !groupCallParticipants.includes(currentUser) && (
+      {false && chatMode === 'group' && groupCallActive && !groupCallParticipants.includes(currentUser) && (
         <div className="px-3 sm:px-6 py-2 shrink-0 z-10">
           <button
             onClick={joinGroupCall}
@@ -812,16 +789,16 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
       {/* Messages */}
       <div
         ref={messagesAreaRef}
-        className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-3 sm:py-4 space-y-1.5 sm:space-y-2 bg-[#0a0a12]"
+        className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-1.5 sm:space-y-2 bg-[#070912]"
         style={{ WebkitOverflowScrolling: 'touch', backgroundSize: 'cover', backgroundAttachment: 'local' }}
       >
         {messages.length === 0 && (
           <div className="flex items-center justify-center h-full animate-fade-in-up">
             <div className="text-center">
-              <div className="w-20 h-20 rounded-full bg-[#12121e] flex items-center justify-center mx-auto mb-4 animate-float">
-                <Smile className="w-10 h-10 text-[#333]" />
+              <div className="w-16 h-16 rounded-3xl bg-[#10131e] border border-white/10 flex items-center justify-center mx-auto mb-3">
+                <Hash className="w-8 h-8 text-[#5865f2]" />
               </div>
-              <p className="text-[#444] text-sm">Начните общение — напишите первое сообщение!</p>
+              <p className="text-[#7f869d] text-sm">Пока пусто. Напиши первое сообщение в этом чате.</p>
             </div>
           </div>
         )}
@@ -916,37 +893,45 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
         <>
           <div className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-[2px]" onClick={() => setContextMenu(null)} />
           <div
-            className="fixed z-[101] w-[240px] rounded-2xl bg-[#1a1a2e]/95 backdrop-blur-xl border border-white/10 shadow-2xl shadow-black/50 overflow-y-auto animate-ctx-menu"
+            className="fixed z-[101] w-[268px] rounded-[20px] bg-[#10131e]/98 backdrop-blur-xl border border-white/10 shadow-2xl shadow-black/60 overflow-y-auto animate-ctx-menu"
             style={{ left: contextMenu.x, top: contextMenu.y, maxHeight: 'calc(100dvh - 16px)', transformOrigin: 'top left' }}
           >
-            {/* Quick reactions */}
-            <div className="flex items-center gap-0.5 p-2 border-b border-white/5">
-              {REACTION_EMOJIS.map(emoji => (
+            <div className="px-3.5 pt-3 pb-2 border-b border-white/10">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[#7dd3fc] font-bold">
+                {contextMenu.isMine ? 'Моё сообщение' : 'Сообщение'}
+              </p>
+              <p className="text-xs text-[#7f869d] mt-0.5">Выбери действие</p>
+            </div>
+
+            <div className="p-2 border-b border-white/10">
+              <div className="grid grid-cols-5 gap-1">
+                {REACTION_EMOJIS.slice(0, 4).map(emoji => (
+                  <button
+                    key={emoji}
+                    onClick={() => { addReaction(contextMenu.msgId, emoji); setContextMenu(null); }}
+                    className="h-10 rounded-2xl bg-white/[0.04] hover:bg-white/[0.09] active:scale-95 transition-all text-lg"
+                  >
+                    {emoji}
+                  </button>
+                ))}
                 <button
-                  key={emoji}
-                  onClick={() => { addReaction(contextMenu.msgId, emoji); setContextMenu(null); }}
-                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10 active:scale-125 transition-all text-lg"
+                  onClick={() => setShowAllReactions(!showAllReactions)}
+                  className={`h-10 rounded-2xl flex items-center justify-center transition-all ${showAllReactions ? 'bg-[#5865f2]/25 text-white' : 'bg-white/[0.04] hover:bg-white/[0.09] text-[#9aa3bd]'}`}
                 >
-                  {emoji}
+                  <Plus className="w-4 h-4" />
                 </button>
-              ))}
-              <button
-                onClick={() => setShowAllReactions(!showAllReactions)}
-                className={`w-8 h-8 flex items-center justify-center rounded-full transition-all ${showAllReactions ? 'bg-[#7c6aff]/20 text-[#7c6aff]' : 'hover:bg-white/10 text-[#8888a0]'}`}
-              >
-                <Plus className="w-4 h-4" />
-              </button>
+              </div>
             </div>
 
             {/* Expanded emoji grid */}
             {showAllReactions && (
-              <div className="p-2 border-b border-white/5 max-h-40 overflow-y-auto">
-                <div className="grid grid-cols-8 gap-0.5">
+              <div className="p-2 border-b border-white/10 max-h-40 overflow-y-auto">
+                <div className="grid grid-cols-7 gap-1">
                   {EMOJI_LIST.map(emoji => (
                     <button
                       key={emoji}
                       onClick={() => { addReaction(contextMenu.msgId, emoji); setContextMenu(null); }}
-                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-110 transition-all text-base"
+                      className="h-8 flex items-center justify-center rounded-xl hover:bg-white/10 active:scale-95 transition-all text-base"
                     >
                       {emoji}
                     </button>
@@ -956,28 +941,30 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
             )}
 
             {/* Actions */}
-            <div className="py-1">
+            <div className="p-2">
               <button
                 onClick={() => handleCopyMsg(contextMenu.msgId)}
-                className="w-full flex items-center gap-3 px-4 py-2.5 text-white hover:bg-white/5 active:bg-white/10 transition-colors text-sm"
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-white hover:bg-white/[0.07] active:bg-white/[0.1] transition-colors text-sm"
               >
-                <Copy className="w-4 h-4 text-[#8888a0]" />
+                <Copy className="w-4 h-4 text-[#7dd3fc]" />
                 Копировать
               </button>
               <button
                 onClick={() => { const msg = messages.find(m => m.id === contextMenu.msgId); if (msg) handleReplyTo(msg); }}
-                className="w-full flex items-center gap-3 px-4 py-2.5 text-white hover:bg-white/5 active:bg-white/10 transition-colors text-sm"
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-white hover:bg-white/[0.07] active:bg-white/[0.1] transition-colors text-sm"
               >
-                <Reply className="w-4 h-4 text-[#7c6aff]" />
+                <Reply className="w-4 h-4 text-[#20c997]" />
                 Ответить
               </button>
-              <button
-                onClick={() => handleDeleteMsg(contextMenu.msgId)}
-                className="w-full flex items-center gap-3 px-4 py-2.5 text-red-400 hover:bg-red-500/10 active:bg-red-500/20 transition-colors text-sm"
-              >
-                <Trash2 className="w-4 h-4" />
-                Удалить
-              </button>
+              {contextMenu.isMine && (
+                <button
+                  onClick={() => handleDeleteMsg(contextMenu.msgId)}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-red-300 hover:bg-red-500/10 active:bg-red-500/20 transition-colors text-sm"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Удалить
+                </button>
+              )}
             </div>
           </div>
         </>
@@ -1005,7 +992,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
       )}
 
       {/* Input toolbar — flex child, always at bottom of flex layout */}
-      <div className="shrink-0 z-20 bg-[#0a0a14]">
+      <div className="shrink-0 z-20 bg-[#10131e]">
         {/* Reply bar */}
         {replyTo && (
           <div className="px-3 sm:px-6 pt-2 flex items-center gap-2 animate-slide-up">
@@ -1035,7 +1022,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
         )}
 
         {/* Input row */}
-        <div className="px-2 sm:px-6 py-1.5 sm:py-2.5 border-t border-white/5">
+        <div className="px-2 sm:px-5 py-2 sm:py-3 border-t border-white/10">
           {isRecording ? (
             <div className="flex items-center gap-3 py-1">
               <button onClick={cancelRecording} className="p-2 rounded-xl text-red-400 hover:bg-red-500/10 active:bg-red-500/20 transition-all shrink-0">
@@ -1092,7 +1079,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
                 }}
                 placeholder="Сообщение..."
                 rows={1}
-                className="flex-1 bg-[#0a0a12] border border-[#1e1e30] rounded-xl px-3.5 sm:px-4 py-2 text-white placeholder-[#444] focus:outline-none focus:border-[#7c6aff]/40 transition-all text-[16px] min-w-0 resize-none overflow-y-auto leading-snug"
+                className="flex-1 bg-[#070912] border border-white/10 rounded-2xl px-3.5 sm:px-4 py-2 text-white placeholder-[#596174] focus:outline-none focus:border-[#5865f2]/60 transition-all text-[16px] min-w-0 resize-none overflow-y-auto leading-snug"
                 style={{ maxHeight: 120 }}
                 enterKeyHint="send"
                 autoComplete="off"

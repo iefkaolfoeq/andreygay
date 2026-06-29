@@ -223,12 +223,12 @@ export default function Login({ onSelect }: LoginProps) {
           <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-[#7c6aff] to-[#ff6ab0] mb-6 glow-accent animate-float animate-gradient">
             <MessageCircle className="w-10 h-10 text-white" />
           </div>
-          <h1 className="text-4xl font-bold text-white mb-2">
-            <span className="text-gradient">Messenger</span>
+          <h1 className="text-4xl font-black text-white mb-2">
+            <span className="text-gradient">Nova Messenger</span>
           </h1>
           <p className="text-[#8888a0] text-sm flex items-center justify-center gap-1.5">
             <Sparkles className="w-4 h-4 text-[#7c6aff]" />
-            Выбери свой аккаунт
+            Выбери аккаунт и залетай на сервер
             <Sparkles className="w-4 h-4 text-[#ff6ab0]" />
           </p>
         </div>
@@ -255,7 +255,7 @@ export default function Login({ onSelect }: LoginProps) {
                   <div className="text-lg font-semibold text-white group-hover:text-gradient transition-colors">
                     {user.name}
                   </div>
-                  <div className="text-sm text-[#8888a0] group-hover:text-[#aaa] transition-colors">Войти как {user.name}</div>
+                  <div className="text-sm text-[#8888a0] group-hover:text-[#aaa] transition-colors">Войти в Nova как {user.name}</div>
                 </div>
                 <ArrowLeft className="w-5 h-5 text-[#333] rotate-180 group-hover:text-[#7c6aff] group-hover:translate-x-1 transition-all" />
               </div>
@@ -264,7 +264,7 @@ export default function Login({ onSelect }: LoginProps) {
         </div>
 
         <p className="text-center text-[#333] text-xs mt-8 animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
-          🔒 Private Messenger • Encrypted
+          Nova 2.0 • servers, chats, calls
         </p>
       </div>
     </div>

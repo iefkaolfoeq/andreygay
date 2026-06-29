@@ -8,7 +8,7 @@ import ChatList from '@/components/ChatList';
 import Chat from '@/components/Chat';
 import VideoCall from '@/components/VideoCall';
 import GroupCall from '@/components/GroupCall';
-import { Download, MessageCircle, Phone, PhoneOff, Rocket, Wrench, X } from 'lucide-react';
+import { Download, Hash, Phone, PhoneOff, Rocket, Server, Wrench, X } from 'lucide-react';
 
 const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик', 'Ангелина', 'Динара', 'Гузель', 'Хариза'];
 const USER_GRADIENTS: Record<string, string> = {
@@ -19,21 +19,19 @@ const USER_GRADIENTS: Record<string, string> = {
 };
 
 const APP_UPDATE = {
-  version: '1.1.1 super',
+  version: '2.0 Nova',
   added: [
-    'Анимированные настройки с шестерёнкой',
-    'Смена никнейма, аватарки и описания',
-    'Стикер рядом с ником: фото или видео до 5 секунд',
-    'Настройки уведомлений для телефона и ПК',
-    'Кнопка "Что нового" в интерфейсе (с индикатором новой версии)',
-    'Профиль собеседника в чате: аватар, ник и описание',
-    'Добавлены новые пользователи: Ангелина, Динара, Гузель, Хариза',
+    'Новый интерфейс Nova: серверная панель, каналы и плотная навигация',
+    'Серверы как в Discord: Codeyard, Afterdark и Schoolyard',
+    'Отдельная история сообщений для каждого серверного канала',
+    'Переработанный мобильный список: серверы сверху, каналы ниже',
+    'Новый профиль внизу панели и компактные быстрые настройки',
   ],
   fixed: [
-    'Исправлена работа ПКМ и кастомного меню в приложении для ПК',
-    'Улучшено подключение участников в групповом звонке',
-    'Стабилизировано воспроизведение звука нескольких участников',
-    'Исправлена загрузка стилей в ПК-версии (Electron)',
+    'Мобильные модалки и скролл больше не перекрывают экран',
+    'Контекстное меню сообщений не улетает за границы',
+    'Групповые звонки устойчивее восстанавливают соединения',
+    'Панель чатов стала легче для телефона и ПК',
   ],
 };
 const DESKTOP_DOWNLOAD_URL = 'https://github.com/iefkaolfoeq/messangerpop/releases/download/v1.0.0/Messenger.exe';
@@ -266,25 +264,25 @@ export default function Home() {
       )}
 
       {showUpdateModal && (
-        <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-md flex items-center justify-center px-4">
-          <div className="glass-strong w-full max-w-xl rounded-[32px] border border-white/10 shadow-2xl shadow-[#7c6aff]/20 animate-fade-in-scale overflow-hidden">
-            <div className="p-6 sm:p-7 bg-gradient-to-r from-[#7c6aff]/20 to-[#ff6ab0]/10 border-b border-white/10">
+        <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-md flex items-start sm:items-center justify-center px-3 sm:px-4 py-3 sm:py-4 overflow-y-auto">
+          <div className="glass-strong w-full max-w-xl max-h-[calc(100dvh-1.5rem)] rounded-3xl sm:rounded-[32px] border border-white/10 shadow-2xl shadow-[#7c6aff]/20 animate-fade-in-scale overflow-y-auto">
+            <div className="sticky top-0 z-10 p-4 sm:p-7 bg-[#12121e]/95 sm:bg-gradient-to-r sm:from-[#7c6aff]/20 sm:to-[#ff6ab0]/10 backdrop-blur-xl border-b border-white/10">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#7c6aff]/15 text-[#d7d1ff] text-xs font-semibold mb-3">
                     <Rocket className="w-3.5 h-3.5" /> Обновление {APP_UPDATE.version}
                   </div>
-                  <h2 className="text-white text-2xl font-bold">Что нового в обновлении</h2>
+                  <h2 className="text-white text-xl sm:text-2xl font-bold">Что нового в обновлении</h2>
                   <p className="text-[#aaa7c8] text-sm mt-1">Новые функции и последние исправления после обновы.</p>
                 </div>
-                <button onClick={closeUpdateModal} className="w-10 h-10 rounded-2xl bg-white/5 hover:bg-white/10 text-[#9f9bb8] hover:text-white transition-all flex items-center justify-center">
+                <button onClick={closeUpdateModal} className="w-10 h-10 rounded-2xl bg-white/10 hover:bg-white/15 text-[#d5d2e8] hover:text-white transition-all flex items-center justify-center shrink-0">
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
 
-            <div className="p-6 sm:p-7 grid gap-5">
-              <div className="rounded-3xl border border-emerald-400/15 bg-emerald-400/5 p-4">
+            <div className="p-4 sm:p-7 grid gap-4 sm:gap-5">
+              <div className="rounded-2xl sm:rounded-3xl border border-emerald-400/15 bg-emerald-400/5 p-4">
                 <div className="flex items-center gap-2 text-emerald-300 font-semibold mb-3">
                   <Rocket className="w-4 h-4" /> Добавлено
                 </div>
@@ -295,7 +293,7 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="rounded-3xl border border-sky-400/15 bg-sky-400/5 p-4">
+              <div className="rounded-2xl sm:rounded-3xl border border-sky-400/15 bg-sky-400/5 p-4">
                 <div className="flex items-center gap-2 text-sky-300 font-semibold mb-3">
                   <Wrench className="w-4 h-4" /> Исправлено
                 </div>
@@ -369,11 +367,17 @@ export default function Home() {
         </div>
       ) : (
         <div className="chat-panel-empty hidden md:flex">
-          <div className="text-center animate-fade-in-up">
-            <div className="w-20 h-20 rounded-2xl bg-[#161625] flex items-center justify-center mx-auto mb-4">
-              <MessageCircle className="w-10 h-10 text-[#333]" />
+          <div className="text-center animate-fade-in-up max-w-md px-8">
+            <div className="w-24 h-24 rounded-[28px] bg-[#5865f2] flex items-center justify-center mx-auto mb-5 shadow-2xl shadow-[#5865f2]/20">
+              <Server className="w-11 h-11 text-white" />
             </div>
-            <p className="text-[#444] text-sm">Выберите чат</p>
+            <h2 className="text-white text-3xl font-black mb-2">Nova Messenger</h2>
+            <p className="text-[#8b93ad] text-sm leading-relaxed mb-5">
+              Выбери сервер, канал или личный чат слева. Теперь переписки живут отдельно, как в нормальном серверном мессенджере.
+            </p>
+            <div className="inline-flex items-center gap-2 rounded-2xl bg-white/[0.06] border border-white/10 px-4 py-2 text-[#d6dcff] text-sm">
+              <Hash className="w-4 h-4" /> серверы готовы
+            </div>
           </div>
         </div>
       )}

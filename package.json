@@ -1,360 +1,62 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-:root {
-  --bg-primary: #0a0a12;
-  --bg-secondary: #12121e;
-  --bg-card: #161625;
-  --accent: #7c6aff;
-  --accent-2: #ff6ab0;
-  --accent-3: #00d4aa;
-  --text-primary: #eaeaef;
-  --text-secondary: #8888a0;
-  --glow: 0 0 20px rgba(124,106,255,0.3);
-}
-
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-  -webkit-tap-highlight-color: transparent;
-  -webkit-user-select: none;
-  -moz-user-select: none;
-  -ms-user-select: none;
-  user-select: none;
-}
-
-/* Allow selection only in inputs */
-input, textarea {
-  -webkit-user-select: text;
-  -moz-user-select: text;
-  -ms-user-select: text;
-  user-select: text;
-}
-
-html, body {
-  height: 100%;
-  height: 100dvh;
-  overflow: hidden;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  overscroll-behavior: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-/* Prevent iOS Safari from scrolling body when keyboard opens */
-@media (max-width: 768px) {
-  html, body {
-    position: fixed;
-    width: 100%;
-    overflow: hidden;
-  }
-}
-
-#__next {
-  height: 100%;
-  overflow: hidden;
-}
-
-/* === Telegram-style two-panel layout === */
-.app-layout {
-  display: flex;
-  height: 100dvh;
-  height: 100vh; /* fallback */
-  overflow: hidden;
-  background: var(--bg-primary);
-}
-
-@supports (height: 100dvh) {
-  .app-layout { height: 100dvh; }
-}
-
-.sidebar {
-  width: 350px;
-  min-width: 350px;
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid rgba(124,106,255,0.08);
-  background: var(--bg-primary);
-  height: 100%;
-  overflow: hidden;
-}
-
-.chat-panel {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-secondary);
-  height: 100%;
-  overflow: hidden;
-  position: relative;
-}
-
-.chat-panel-empty {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-secondary);
-}
-
-/* Legacy: used by VideoCall, GroupCall, Login */
-.chat-container {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-primary);
-}
-
-/* Mobile: full-screen panels, toggled via JS */
-@media (max-width: 768px) {
-  .sidebar {
-    width: 100%;
-    min-width: 100%;
-    border-right: none;
-  }
-  .chat-panel {
-    position: fixed;
-    inset: 0;
-    z-index: 30;
-    overflow: hidden;
-  }
-  .app-layout {
-    flex-direction: column;
-  }
-}
-
-/* Electron titlebar overlay — drag region on header areas */
-.electron-drag { -webkit-app-region: drag; }
-.electron-nodrag { -webkit-app-region: no-drag; }
-
-input, textarea {
-  font-size: 16px !important;
-  border-radius: 0;
-  -webkit-appearance: none;
-}
-
-::-webkit-scrollbar {
-  width: 3px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(124,106,255,0.4);
-  border-radius: 3px;
-}
-
-/* === Animations === */
-
-@keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes fadeInScale {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes slideInRight {
-  from { opacity: 0; transform: translateX(20px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes slideInLeft {
-  from { opacity: 0; transform: translateX(-20px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(124,106,255,0.4); }
-  50% { box-shadow: 0 0 20px 4px rgba(124,106,255,0.2); }
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
-}
-
-@keyframes gradient-shift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-@keyframes typing-bounce {
-  0%, 60%, 100% { transform: translateY(0); }
-  30% { transform: translateY(-4px); }
-}
-
-@keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-
-@keyframes ctx-menu-in {
-  from { opacity: 0; transform: scale(0.85); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes slide-up {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes orbit {
-  0% { transform: rotate(0deg) translateX(120px) rotate(0deg); }
-  100% { transform: rotate(360deg) translateX(120px) rotate(-360deg); }
-}
-
-.animate-fade-in-up {
-  animation: fadeInUp 0.5s ease-out both;
-}
-
-.animate-fade-in-scale {
-  animation: fadeInScale 0.4s ease-out both;
-}
-
-.animate-ctx-menu {
-  animation: ctx-menu-in 0.18s cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-
-.animate-slide-up {
-  animation: slide-up 0.2s ease-out both;
-}
-
-.animate-slide-in-right {
-  animation: slideInRight 0.35s ease-out both;
-}
-
-.animate-slide-in-left {
-  animation: slideInLeft 0.35s ease-out both;
-}
-
-.animate-pulse-glow {
-  animation: pulse-glow 2s ease-in-out infinite;
-}
-
-.animate-float {
-  animation: float 3s ease-in-out infinite;
-}
-
-.animate-gradient {
-  background-size: 200% 200%;
-  animation: gradient-shift 4s ease infinite;
-}
-
-.animate-shimmer {
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.05), transparent);
-  background-size: 200% 100%;
-  animation: shimmer 2s infinite;
-}
-
-/* Message entry animations */
-.msg-mine {
-  animation: slideInRight 0.3s ease-out both;
-}
-
-.msg-other {
-  animation: slideInLeft 0.3s ease-out both;
-}
-
-/* Glassmorphism */
-.glass {
-  background: rgba(18,18,30,0.7);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(124,106,255,0.1);
-}
-
-.glass-strong {
-  background: rgba(18,18,30,0.85);
-  backdrop-filter: blur(30px);
-  -webkit-backdrop-filter: blur(30px);
-  border: 1px solid rgba(124,106,255,0.15);
-}
-
-/* Neon glow effects */
-.glow-accent {
-  box-shadow: 0 0 15px rgba(124,106,255,0.3), 0 0 45px rgba(124,106,255,0.1);
-}
-
-.glow-green {
-  box-shadow: 0 0 10px rgba(0,212,170,0.4);
-}
-
-.glow-pink {
-  box-shadow: 0 0 10px rgba(255,106,176,0.4);
-}
-
-/* Gradient text */
-.text-gradient {
-  background: linear-gradient(135deg, #7c6aff, #ff6ab0, #00d4aa);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* Animated border */
-.border-glow {
-  position: relative;
-}
-.border-glow::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, rgba(124,106,255,0.5), rgba(255,106,176,0.3), rgba(0,212,170,0.3));
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: 0;
-  transition: opacity 0.3s;
-  pointer-events: none;
-}
-.border-glow:hover::before {
-  opacity: 1;
-}
-
-/* Typing dots */
-.typing-dot {
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: typing-bounce 1.2s ease-in-out infinite;
-}
-.typing-dot:nth-child(2) { animation-delay: 0.15s; }
-.typing-dot:nth-child(3) { animation-delay: 0.3s; }
-
-/* Smooth hover lift */
-.hover-lift {
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
-}
-.hover-lift:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0,0,0,0.3);
-}
-.hover-lift:active {
-  transform: translateY(0) scale(0.98);
-}
-
-@supports (padding: env(safe-area-inset-bottom)) {
-  .safe-bottom {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .safe-top {
-    padding-top: env(safe-area-inset-top);
+{
+  "name": "messenger",
+  "version": "1.1.1",
+  "private": true,
+  "main": "electron/main.js",
+  "author": "Messenger Team",
+  "description": "Мессенджер без блокировок для игр и общения",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "electron:dev": "set ELECTRON_DEV=true && electron .",
+    "electron:build": "next build && electron-builder --win",
+    "electron:build:all": "next build && electron-builder --win --mac --linux"
+  },
+  "dependencies": {
+    "firebase": "^10.7.1",
+    "lucide-react": "^0.303.0",
+    "next": "14.0.4",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.6",
+    "@types/react": "^18.2.46",
+    "@types/react-dom": "^18.2.18",
+    "autoprefixer": "^10.4.16",
+    "electron": "^28.1.0",
+    "electron-builder": "^24.9.1",
+    "electron-packager": "^17.1.2",
+    "eslint": "^8.56.0",
+    "eslint-config-next": "14.0.4",
+    "postcss": "^8.4.32",
+    "tailwindcss": "^3.4.0",
+    "typescript": "^5.3.3"
+  },
+  "build": {
+    "appId": "com.messenger.app",
+    "productName": "Messenger",
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "electron/**/*",
+      "out/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable"
+    },
+    "portable": {
+      "artifactName": "Messenger.exe"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
   }
 }

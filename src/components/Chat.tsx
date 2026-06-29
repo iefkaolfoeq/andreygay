@@ -81,7 +81,20 @@ const EMOJI_LIST = [
 
 const REACTION_EMOJIS = ['👍','❤️','😂','🔥','😢','👎','💯','😡'];
 const EMOJI_PANEL_H = 300;
+const CONTEXT_MENU_W = 240;
+const CONTEXT_MENU_H = 220;
 const AI_NAME = 'ИИ Помощник';
+
+const CHANNEL_TITLES: Record<string, string> = {
+  messages: 'Общий чат',
+  'codeyard/general': '# главная',
+  'codeyard/bugs': '# баги-и-фиксы',
+  'codeyard/ideas': '# идеи',
+  'afterdark/lounge': '# лаунж',
+  'afterdark/media': '# медиа',
+  'schoolyard/homework': '# домашка',
+  'schoolyard/voice': '# созвон',
+};
 
 function getAIResponse(msg: string): string {
   const l = msg.toLowerCase().trim();
@@ -315,7 +328,9 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   }, [currentUser]);
 
   // Listen for messages — path depends on chatMode
-  const msgPath = chatMode === 'group' ? 'messages' : `dm/${chatId}`;
+  const msgPath = chatMode === 'group'
+    ? (chatId === 'messages' ? 'messages' : `serverMessages/${chatId}`)
+    : `dm/${chatId}`;
   useEffect(() => {
     const messagesRef = ref(db, msgPath);
     const messagesQuery = query(messagesRef, orderByChild('timestamp'));
@@ -472,7 +487,12 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
   // Context menu handlers
   const openCtxMenu = (x: number, y: number, msgId: string, isMine: boolean) => {
-    setContextMenu({ x: Math.min(x, window.innerWidth - 260), y: Math.min(y, window.innerHeight - 320), msgId, isMine });
+    const padding = 8;
+    const viewportW = window.innerWidth || document.documentElement.clientWidth || CONTEXT_MENU_W;
+    const viewportH = window.innerHeight || document.documentElement.clientHeight || CONTEXT_MENU_H;
+    const safeX = Math.min(Math.max(padding, x), Math.max(padding, viewportW - CONTEXT_MENU_W - padding));
+    const safeY = Math.min(Math.max(padding, y - 20), Math.max(padding, viewportH - CONTEXT_MENU_H - padding));
+    setContextMenu({ x: safeX, y: safeY, msgId, isMine });
     setShowAllReactions(false);
     setReactionMsgId(null);
   };
@@ -655,7 +675,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
   };
 
   // Header info
-  const headerTitle = chatMode === 'dm' ? dmDisplayName : 'Общий чат';
+  const headerTitle = chatMode === 'dm' ? dmDisplayName : (CHANNEL_TITLES[chatId] || '# канал');
   const headerSub = chatMode === 'dm'
     ? (typingNames.includes(dmUser!) ? null : (dmUser === AI_NAME ? 'бот' : (onlineUsers[dmUser!] ? 'в сети' : 'не в сети')))
     : null;
@@ -896,8 +916,8 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
         <>
           <div className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-[2px]" onClick={() => setContextMenu(null)} />
           <div
-            className="fixed z-[101] w-[240px] rounded-2xl bg-[#1a1a2e]/95 backdrop-blur-xl border border-white/10 shadow-2xl shadow-black/50 overflow-hidden animate-ctx-menu"
-            style={{ left: contextMenu.x, top: Math.max(8, contextMenu.y - 20), transformOrigin: 'top left' }}
+            className="fixed z-[101] w-[240px] rounded-2xl bg-[#1a1a2e]/95 backdrop-blur-xl border border-white/10 shadow-2xl shadow-black/50 overflow-y-auto animate-ctx-menu"
+            style={{ left: contextMenu.x, top: contextMenu.y, maxHeight: 'calc(100dvh - 16px)', transformOrigin: 'top left' }}
           >
             {/* Quick reactions */}
             <div className="flex items-center gap-0.5 p-2 border-b border-white/5">

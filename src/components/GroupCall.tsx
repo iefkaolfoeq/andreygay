@@ -45,6 +45,8 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const peerConnections = useRef<Map<string, RTCPeerConnection>>(new Map());
   const audioElements = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const latestParticipants = useRef<string[]>([]);
+  const reconnectTimers = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const callStartTime = useRef<number>(Date.now());
   const soloTimer = useRef<NodeJS.Timeout | null>(null);
   const isCleanedUp = useRef(false);
@@ -125,6 +127,7 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
 
   // WebRTC mesh: create connections with each other participant
   useEffect(() => {
+    latestParticipants.current = participants;
     if (!localStream.current || !mediaReady) return;
 
     const otherParticipants = participants.filter((p) => p !== currentUser);
@@ -142,9 +145,11 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
           audio.remove();
           audioElements.current.delete(peer);
         }
-        // Clean up signaling
-        const roomId = [currentUser, peer].sort().join('-');
-        remove(ref(db, `groupCall/rooms/${roomId}`));
+        const timer = reconnectTimers.current.get(peer);
+        if (timer) {
+          clearTimeout(timer);
+          reconnectTimers.current.delete(peer);
+        }
       }
     });
 
@@ -237,6 +242,21 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
           audio.remove();
           audioElements.current.delete(peer);
         }
+        if (!reconnectTimers.current.has(peer)) {
+          const timer = setTimeout(() => {
+            reconnectTimers.current.delete(peer);
+            if (
+              !isCleanedUp.current &&
+              mediaReady &&
+              localStream.current &&
+              latestParticipants.current.includes(peer) &&
+              !peerConnections.current.has(peer)
+            ) {
+              createPeerConnection(peer);
+            }
+          }, state === 'failed' ? 800 : 2000);
+          reconnectTimers.current.set(peer, timer);
+        }
       }
     };
 
@@ -280,6 +300,8 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
     if (isInitiator) {
       (async () => {
         try {
+          await remove(answerRef);
+          await remove(ref(db, `groupCall/rooms/${roomId}/candidates`));
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
           await set(offerRef, { type: offer.type, sdp: offer.sdp });
@@ -331,6 +353,9 @@ export default function GroupCall({ currentUser, callType, onEnd }: GroupCallPro
     // Close all peer connections
     peerConnections.current.forEach((pc) => pc.close());
     peerConnections.current.clear();
+
+    reconnectTimers.current.forEach((timer) => clearTimeout(timer));
+    reconnectTimers.current.clear();
 
     // Remove audio elements
     audioElements.current.forEach((audio) => {

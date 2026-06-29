@@ -5,12 +5,15 @@ import { db } from '@/lib/firebase';
 import { get, off, onValue, push, ref, set as fbSet } from 'firebase/database';
 import {
   Bell,
+  Camera,
+  Crown,
   Hash,
   Headphones,
   LogOut,
   MessageCircle,
   Mic,
   Plus,
+  Save,
   Search,
   Settings2,
   UserPlus,
@@ -38,6 +41,8 @@ interface ChatListProps {
 
 interface AppUser {
   login: string;
+  avatar?: string;
+  description?: string;
 }
 
 interface ServerData {
@@ -71,10 +76,56 @@ export default function ChatList({
   const [panelError, setPanelError] = useState('');
   const [voiceCounts, setVoiceCounts] = useState<Record<string, number>>({});
   const [showCreateServer, setShowCreateServer] = useState(false);
+  const [showProfileSettings, setShowProfileSettings] = useState(false);
+  const [draftDescription, setDraftDescription] = useState('');
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const selectedServer = servers.find((s) => s.id === selectedServerId) || null;
   const visibleFriends = friends.filter((f) => f.includes(search.trim().toLowerCase()));
+  const currentProfile = users[currentUser] || { login: currentUser };
+
+  useEffect(() => {
+    setDraftDescription(currentProfile.description || '');
+  }, [currentProfile.description]);
+
+  const isCreator = (login: string) => login.toLowerCase() === 'usershivr';
+
+  const CreatorCrown = ({ login }: { login: string }) => (
+    isCreator(login) ? (
+      <span title="создатель мессенджера" className="inline-flex items-center justify-center text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.55)]">
+        <Crown className="w-4 h-4 fill-amber-300/30" />
+      </span>
+    ) : null
+  );
+
+  const renderUserAvatar = (login: string, size = 40) => {
+    const profile = users[login];
+    const style = { width: size, height: size, minWidth: size, minHeight: size };
+    if (profile?.avatar) {
+      return <img src={profile.avatar} alt={login} className="rounded-2xl object-cover" style={style} />;
+    }
+    return (
+      <div className="rounded-2xl bg-[#5865f2] flex items-center justify-center text-white font-black" style={style}>
+        {login[0]?.toUpperCase()}
+      </div>
+    );
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      await fbSet(ref(db, `users/${currentUser}/avatar`), reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const saveProfile = async () => {
+    await fbSet(ref(db, `users/${currentUser}/description`), draftDescription.trim());
+    setShowProfileSettings(false);
+  };
 
   useEffect(() => {
     const usersRef = ref(db, 'users');
@@ -184,6 +235,58 @@ export default function ChatList({
 
   return (
     <div className="nova-shell">
+      {showProfileSettings && (
+        <div className="fixed inset-0 z-[160] bg-black/70 backdrop-blur-md flex items-start sm:items-center justify-center p-3 overflow-y-auto" onClick={() => setShowProfileSettings(false)}>
+          <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#10131e]/95 shadow-2xl overflow-hidden animate-fade-in-scale" onClick={(e) => e.stopPropagation()}>
+            <div className="p-5 border-b border-white/10 flex items-center justify-between">
+              <div>
+                <p className="text-xs uppercase tracking-[0.18em] text-[#7dd3fc]">profile</p>
+                <h3 className="text-white text-xl font-black flex items-center gap-2">
+                  {currentUser}
+                  <CreatorCrown login={currentUser} />
+                </h3>
+              </div>
+              <button onClick={() => setShowProfileSettings(false)} className="w-10 h-10 rounded-2xl bg-white/5 text-[#a6adc8] hover:text-white hover:bg-white/10 flex items-center justify-center">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="flex items-center gap-4">
+                <div className="relative">
+                  {renderUserAvatar(currentUser, 82)}
+                  <button onClick={() => avatarInputRef.current?.click()} className="absolute -bottom-2 -right-2 w-10 h-10 rounded-2xl bg-[#5865f2] text-white flex items-center justify-center shadow-lg">
+                    <Camera className="w-4 h-4" />
+                  </button>
+                  <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-white font-black text-lg truncate flex items-center gap-2">
+                    {currentUser}
+                    <CreatorCrown login={currentUser} />
+                  </p>
+                  <p className="text-[#20c997] text-sm">online</p>
+                </div>
+              </div>
+
+              <label className="block rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+                <span className="text-xs text-[#8b93ad] mb-2 block">Описание</span>
+                <textarea
+                  value={draftDescription}
+                  onChange={(e) => setDraftDescription(e.target.value.slice(0, 140))}
+                  rows={4}
+                  className="w-full bg-transparent text-white outline-none resize-none"
+                  placeholder="Напиши описание профиля"
+                />
+              </label>
+
+              <button onClick={saveProfile} className="w-full rounded-2xl bg-[#5865f2] py-3 text-white font-black flex items-center justify-center gap-2">
+                <Save className="w-4 h-4" /> Сохранить
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="nova-server-rail">
         <button
           onClick={() => setSelectedServerId('friends')}
@@ -271,11 +374,12 @@ export default function ChatList({
                 const dmId = getDmId(currentUser, friend);
                 return (
                   <button key={friend} onClick={() => onOpenChat(dmId, 'dm', friend)} className={`nova-dm-row ${activeChatId === dmId ? 'nova-row-active' : ''}`}>
-                    <div className="w-10 h-10 rounded-2xl bg-[#5865f2] flex items-center justify-center text-white font-black shrink-0">
-                      {friend[0]?.toUpperCase()}
-                    </div>
+                    <div className="shrink-0">{renderUserAvatar(friend, 40)}</div>
                     <div className="min-w-0 flex-1 text-left">
-                      <p className="text-white text-sm font-bold truncate">{friend}</p>
+                      <p className="text-white text-sm font-bold truncate flex items-center gap-1.5">
+                        {friend}
+                        <CreatorCrown login={friend} />
+                      </p>
                       <p className="text-[#7f869d] text-xs truncate">личный чат</p>
                     </div>
                   </button>
@@ -335,14 +439,17 @@ export default function ChatList({
           ) : null}
         </div>
 
-        <div className="nova-bottom-profile">
-          <div className="w-10 h-10 rounded-2xl bg-[#5865f2] flex items-center justify-center text-white font-black">{currentUser[0]?.toUpperCase()}</div>
+        <button className="nova-bottom-profile text-left" onClick={() => setShowProfileSettings(true)}>
+          {renderUserAvatar(currentUser, 40)}
           <div className="min-w-0 flex-1">
-            <p className="text-white text-sm font-black truncate">{currentUser}</p>
+            <p className="text-white text-sm font-black truncate flex items-center gap-1.5">
+              {currentUser}
+              <CreatorCrown login={currentUser} />
+            </p>
             <p className="text-[#20c997] text-xs">online</p>
           </div>
           <Settings2 className="w-4 h-4 text-[#8b93ad]" />
-        </div>
+        </button>
       </div>
     </div>
   );

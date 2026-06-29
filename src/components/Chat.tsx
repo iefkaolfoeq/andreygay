@@ -30,6 +30,7 @@ import {
   Sparkles,
   Copy,
   Hash,
+  Crown,
 } from 'lucide-react';
 
 const USER_GRADIENTS: Record<string, string> = {
@@ -290,8 +291,22 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
       setProfiles((prev) => {
         const next = { ...prev };
         Object.keys(data).forEach((login) => {
-          next[login] = { ...(next[login] || {}), nickname: login };
+          next[login] = {
+            ...(next[login] || {}),
+            nickname: login,
+            description: data[login]?.description || '',
+            avatar: data[login]?.avatar || '',
+          };
         });
+        try { localStorage.setItem('profiles_cache', JSON.stringify(next)); } catch {}
+        return next;
+      });
+      setAvatars((prev) => {
+        const next = { ...prev };
+        Object.keys(data).forEach((login) => {
+          if (data[login]?.avatar) next[login] = data[login].avatar;
+        });
+        try { localStorage.setItem('avatars', JSON.stringify(next)); } catch {}
         return next;
       });
     });
@@ -636,6 +651,14 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     );
   };
 
+  const CreatorCrown = ({ login }: { login?: string }) => (
+    login?.toLowerCase() === 'usershivr' ? (
+      <span title="создатель мессенджера" className="inline-flex items-center text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.55)]">
+        <Crown className="w-4 h-4 fill-amber-300/30" />
+      </span>
+    ) : null
+  );
+
   const onlineCount = otherUsers.filter((u) => onlineUsers[u]).length;
   const typingNames = typingUsers;
   const dmProfile = dmUser ? profiles[dmUser] : undefined;
@@ -672,7 +695,10 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
               <div className="w-24 h-24 mx-auto mb-4 rounded-2xl overflow-hidden">
                 {renderAvatar(dmUser, 'w-24 h-24')}
               </div>
-              <p className="text-white text-xl font-bold">{dmDisplayName}</p>
+              <p className="text-white text-xl font-bold flex items-center justify-center gap-2">
+                {dmDisplayName}
+                <CreatorCrown login={dmUser} />
+              </p>
               <p className="text-[#8888a0] text-sm mt-2">
                 {dmProfile?.description?.trim() || (dmUser === AI_NAME ? 'ИИ помощник мессенджера' : 'Описание не указано')}
               </p>
@@ -694,7 +720,10 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
                 <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#12121e] ${dmUser === AI_NAME || onlineUsers[dmUser] ? 'bg-emerald-400 glow-green' : 'bg-gray-600'}`} />
               </div>
               <div className="min-w-0">
-                <h2 className="text-white font-black text-base truncate">{headerTitle}</h2>
+                <h2 className="text-white font-black text-base truncate flex items-center gap-1.5">
+                  <span className="truncate">{headerTitle}</span>
+                  <CreatorCrown login={dmUser} />
+                </h2>
                 <p className="text-xs text-[#8888a0] flex items-center gap-1">
                   {dmTyping || groupTyping ? (
                     <>

@@ -190,6 +190,13 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
         const isInitiator = currentUser < otherUser;
 
         if (isInitiator) {
+          // Wipe any leftover signaling from a previous call for this pair,
+          // otherwise a stale offer/answer/candidate set keeps the connection
+          // stuck on "connecting" forever.
+          await remove(ref(db, `rooms/${roomId}/offer`));
+          await remove(answerRef);
+          await remove(ref(db, `rooms/${roomId}/candidates`));
+
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
           await set(offerRef, {

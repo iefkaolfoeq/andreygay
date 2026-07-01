@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { db } from '@/lib/firebase';
-import { ref, set, onValue, off, push, onChildAdded, remove, get } from 'firebase/database';
+import { ref, set, onValue, off, push, onChildAdded, remove, get, onDisconnect } from 'firebase/database';
 import { PhoneOff, Mic, MicOff, Video, VideoOff, Users, Minimize2 } from 'lucide-react';
 
 const ALL_USERS = ['Андрей', 'Влад', 'Эмиль', 'Эдик', 'Ангелина', 'Динара', 'Гузель', 'Хариза'];
@@ -76,9 +76,14 @@ export default function GroupCall({ currentUser, callType, roomId = 'legacy', ti
     // Mark self as participant
     set(ref(db, `${callPath}/type`), callType);
     set(ref(db, `${callPath}/title`), title);
-    set(ref(db, `${callPath}/participants/${currentUser}`), true);
+    const meRef = ref(db, `${callPath}/participants/${currentUser}`);
+    set(meRef, true);
+    // Auto-remove presence if the tab closes / crashes / network drops so the
+    // user never stays "stuck in voice" after leaving without a clean unmount.
+    onDisconnect(meRef).remove();
 
     return () => {
+      onDisconnect(meRef).cancel();
       leaveCall();
     };
   }, [currentUser, callPath, callType, title]);

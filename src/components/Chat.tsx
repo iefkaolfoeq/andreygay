@@ -137,7 +137,7 @@ interface ChatProps {
   chatMode: 'group' | 'dm';
   dmUser?: string;
   onBack: () => void;
-  onStartCall?: (target: string, type: 'audio' | 'video', isGroup: boolean) => void;
+  onStartCall?: (target: string, type: 'audio' | 'video', isGroup: boolean, roomId?: string, title?: string) => void;
 }
 
 export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, onStartCall }: ChatProps) {
@@ -597,32 +597,42 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
 
   const doStartCall = async (target: string, type: 'audio' | 'video', isGroup: boolean) => {
     if (isGroup) {
-      // Create group call in Firebase and notify all other users
-      await fbSet(ref(db, 'groupCall/type'), type);
-      await fbSet(ref(db, `groupCall/participants/${currentUser}`), true);
-      await fbSet(ref(db, 'groupCall/startedAt'), Date.now());
+      // Group calls live in a stable voice room derived from the chat id.
+      // GroupCall registers presence there itself, so there is nothing to
+      // pre-write here (the old code left orphan `groupCall/*` nodes behind).
+      const roomId = `chat_${chatId.replace(/[.#$\[\]\/]/g, '_')}`;
+      const title = `# ${chatId.split('/').pop() || 'канал'}`;
       for (const u of otherUsers) {
         await fbSet(ref(db, `calls/${u}`), {
           from: currentUser,
           type,
           status: 'ringing',
           isGroup: true,
+          roomId,
+          title,
           timestamp: Date.now(),
         });
       }
-    } else {
-      await fbSet(ref(db, `calls/${target}`), {
-        from: currentUser,
-        type,
-        status: 'ringing',
-        timestamp: Date.now(),
-      });
+      if (onStartCall) onStartCall('', type, true, roomId, title);
+      return;
     }
-    if (onStartCall) onStartCall(target, type, isGroup);
+    // Clear any leftover signaling for this pair before ringing so neither side
+    // picks up a stale offer/answer from a previous call and gets stuck connecting.
+    const roomId = [currentUser, target].sort().join('-');
+    await fbSet(ref(db, `rooms/${roomId}`), null);
+    await fbSet(ref(db, `calls/${target}`), {
+      from: currentUser,
+      type,
+      status: 'ringing',
+      timestamp: Date.now(),
+    });
+    if (onStartCall) onStartCall(target, type, false);
   };
 
   const joinGroupCall = () => {
-    if (onStartCall) onStartCall('', groupCallType, true);
+    const roomId = `chat_${chatId.replace(/[.#$\[\]\/]/g, '_')}`;
+    const title = `# ${chatId.split('/').pop() || 'канал'}`;
+    if (onStartCall) onStartCall('', groupCallType, true, roomId, title);
   };
 
   const formatTime = (timestamp: number) => {

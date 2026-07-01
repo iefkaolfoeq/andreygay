@@ -148,9 +148,10 @@ export default function Home() {
   const answerCall = async () => {
     if (!incomingCall || !currentUser) return;
     fbSet(ref(db, `calls/${currentUser}`), null);
-    // Check if group call
-    const gcSnap = await get(ref(db, 'groupCall/participants'));
-    if (gcSnap.exists()) {
+    // Trust the flags carried by the incoming call itself instead of probing a
+    // global groupCall node (a stale node there used to turn every 1:1 call into
+    // a group call, so the caller and callee ended up in different rooms).
+    if (incomingCall.isGroup) {
       setActiveCall({ target: '', type: incomingCall.type, isGroup: true, roomId: incomingCall.roomId, title: incomingCall.title });
     } else {
       setActiveCall({ target: incomingCall.from, type: incomingCall.type, isGroup: false });
@@ -393,7 +394,7 @@ export default function Home() {
             chatMode={activeChat.chatMode}
             dmUser={activeChat.dmUser}
             onBack={() => setActiveChat(null)}
-            onStartCall={(target, type, isGroup) => { setActiveCall({ target, type, isGroup }); setCallMinimized(false); }}
+            onStartCall={(target, type, isGroup, roomId, title) => { setActiveCall({ target, type, isGroup, roomId, title }); setCallMinimized(false); }}
           />
         </div>
       ) : (

@@ -13,6 +13,7 @@ import {
   query,
   orderByChild,
   runTransaction,
+  serverTimestamp,
 } from 'firebase/database';
 import {
   Send,
@@ -416,7 +417,8 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     const messagesRef = ref(db, msgPath);
     const payload: any = {
       sender: currentUser,
-      timestamp: Date.now(),
+      // Server time keeps ordering consistent across devices with skewed clocks.
+      timestamp: serverTimestamp(),
     };
     if (newMessage.trim()) payload.text = newMessage.trim();
     if (previewImage) payload.image = previewImage;
@@ -540,7 +542,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
         reader.onloadend = async () => {
           const base64 = reader.result as string;
           const messagesRef = ref(db, msgPath);
-          const p: any = { sender: currentUser, timestamp: Date.now(), audio: base64 };
+          const p: any = { sender: currentUser, timestamp: serverTimestamp(), audio: base64 };
           if (replyTo) { p.replyTo = { id: replyTo.id, text: replyTo.text, sender: replyTo.sender }; setReplyTo(null); }
           await push(messagesRef, p);
           if (dmUser && dmUser !== AI_NAME) {
@@ -579,7 +581,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
     await fbSet(ref(db, `typing/${AI_NAME}`), { isTyping: true, timestamp: Date.now() });
     await new Promise(r => setTimeout(r, 800 + Math.random() * 1200));
     const response = getAIResponse(userMsg);
-    await push(ref(db, msgPath), { sender: AI_NAME, text: response, timestamp: Date.now() });
+    await push(ref(db, msgPath), { sender: AI_NAME, text: response, timestamp: serverTimestamp() });
     runTransaction(ref(db, `unread/${currentUser}/${chatId}`), (c: number | null) => (c || 0) + 1);
     await fbSet(ref(db, `typing/${AI_NAME}`), { isTyping: false, timestamp: Date.now() });
   };

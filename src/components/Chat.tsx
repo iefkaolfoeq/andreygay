@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { db } from '@/lib/firebase';
 import {
   ref,
@@ -908,7 +909,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
                       <button
                         key={emoji}
                         onClick={() => addReaction(msg.id, emoji)}
-                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-xs transition-all ${
+                        className={`animate-pop-in inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-xs transition-all active:scale-90 ${
                           users.includes(currentUser)
                             ? 'bg-[#7c6aff]/20 border border-[#7c6aff]/40'
                             : 'bg-white/5 border border-white/10 hover:bg-white/10'
@@ -927,8 +928,9 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Context menu overlay */}
-      {contextMenu && (
+      {/* Context menu overlay — portaled to <body> so `position: fixed` is relative
+          to the viewport (cursor), not the transformed chat container. */}
+      {contextMenu && typeof document !== 'undefined' && createPortal(
         <>
           <div className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-[2px]" onClick={() => setContextMenu(null)} />
           <div
@@ -1006,7 +1008,8 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
               )}
             </div>
           </div>
-        </>
+        </>,
+        document.body
       )}
 
       {/* Fullscreen image viewer */}
@@ -1127,7 +1130,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
                 <button
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={sendMessage}
-                  className="p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white hover:shadow-lg hover:shadow-[#7c6aff]/25 active:scale-90 transition-all shrink-0 glow-accent mb-0.5"
+                  className="press-bounce p-2.5 sm:p-3 rounded-xl bg-gradient-to-br from-[#7c6aff] to-[#6050dd] text-white hover:shadow-lg hover:shadow-[#7c6aff]/25 transition-all shrink-0 glow-accent mb-0.5"
                 >
                   <Send className="w-5 h-5" />
                 </button>
@@ -1156,7 +1159,7 @@ export default function Chat({ currentUser, chatId, chatMode, dmUser, onBack, on
                 key={emoji}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => insertEmoji(emoji)}
-                className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-110 transition-all text-2xl"
+                className="emoji-hover w-10 h-10 flex items-center justify-center rounded-lg hover:bg-white/10 text-2xl"
               >
                 {emoji}
               </button>

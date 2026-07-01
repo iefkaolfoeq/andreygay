@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { db } from '@/lib/firebase';
-import { ref, set, onValue, off, push, onChildAdded, remove } from 'firebase/database';
-import { PhoneOff, Mic, MicOff, Video, VideoOff } from 'lucide-react';
+import { ref, set, onValue, off, push, onChildAdded, remove, onDisconnect } from 'firebase/database';
+import { PhoneOff, Mic, MicOff, Video, VideoOff, Minimize2 } from 'lucide-react';
 
 const USER_GRADIENTS: Record<string, string> = {
   'Андрей': 'from-blue-500 to-cyan-400',
@@ -17,6 +17,7 @@ interface VideoCallProps {
   otherUser: string;
   callType: 'audio' | 'video';
   onEnd: () => void;
+  onMinimize?: () => void;
 }
 
 const ICE_SERVERS: RTCConfiguration = {
@@ -29,7 +30,7 @@ const ICE_SERVERS: RTCConfiguration = {
   ],
 };
 
-export default function VideoCall({ currentUser, otherUser, callType, onEnd }: VideoCallProps) {
+export default function VideoCall({ currentUser, otherUser, callType, onEnd, onMinimize }: VideoCallProps) {
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(callType === 'audio');
   const [hasVideo, setHasVideo] = useState(callType === 'video');
@@ -46,6 +47,7 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
   const callStartTime = useRef<number>(Date.now());
   const candidateBuffer = useRef<RTCIceCandidateInit[]>([]);
   const iceRestartAttempts = useRef(0);
+  const endHandled = useRef(false);
 
   const roomId = [currentUser, otherUser].sort().join('-');
 
@@ -66,7 +68,9 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
       peerConnection.current.close();
       peerConnection.current = null;
     }
-    remove(ref(db, `rooms/${roomId}`));
+    // Don't wipe the whole room here — the `ended` flag must survive long enough
+    // for the other peer to read it. Stale room data is cleared before the next call.
+    onDisconnect(ref(db, `rooms/${roomId}/ended`)).cancel().catch(() => {});
   }, [roomId]);
 
   useEffect(() => {
@@ -118,6 +122,20 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
 
         const pc = new RTCPeerConnection(ICE_SERVERS);
         peerConnection.current = pc;
+
+        // End-of-call signaling: if either peer hangs up (via the button) or the
+        // tab closes / connection drops (onDisconnect), this flag flips to true and
+        // the remaining peer closes the call too — so nobody is left hanging.
+        const endedRef = ref(db, `rooms/${roomId}/ended`);
+        onDisconnect(endedRef).set(true);
+        onValue(endedRef, (snap) => {
+          if (snap.val() && isActive && !endHandled.current) {
+            endHandled.current = true;
+            isActive = false;
+            cleanup();
+            onEnd();
+          }
+        });
 
         stream.getTracks().forEach(track => {
           pc.addTrack(track, stream);
@@ -250,6 +268,10 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
   }, [roomId, currentUser, otherUser, callType, cleanup]);
 
   const handleEnd = () => {
+    if (endHandled.current) return;
+    endHandled.current = true;
+    // Tell the other side the call is over before tearing everything down.
+    set(ref(db, `rooms/${roomId}/ended`), true).catch(() => {});
     cleanup();
     onEnd();
   };
@@ -309,9 +331,21 @@ export default function VideoCall({ currentUser, otherUser, callType, onEnd }: V
   };
 
   return (
-    <div className="chat-container bg-[#0a0a14] safe-top">
+    <div className="chat-container bg-[#0a0a14] safe-top animate-call-enter">
       {/* Hidden audio element — always plays remote audio */}
       <audio ref={remoteAudioRef} autoPlay playsInline />
+
+      {onMinimize && (
+        <div className="absolute top-3 left-3 sm:top-5 sm:left-5 z-20 safe-top">
+          <button
+            onClick={onMinimize}
+            className="w-11 h-11 rounded-2xl bg-white/8 border border-white/10 text-[#c8d0ea] hover:text-white hover:bg-white/12 flex items-center justify-center transition-all active:scale-90"
+            title="Свернуть звонок"
+          >
+            <Minimize2 className="w-5 h-5" />
+          </button>
+        </div>
+      )}
 
       {/* Remote video (full screen) */}
       <div className="flex-1 relative min-h-0">

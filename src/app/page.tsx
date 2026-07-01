@@ -169,6 +169,10 @@ export default function Home() {
     if (!currentUser || !activeCall) return;
     fbSet(ref(db, `calls/${currentUser}`), null);
     if (!activeCall.isGroup && activeCall.target) {
+      // Signal the other peer that the call is over (covers ending from the
+      // minimized mini-bar, where the in-call hangup button isn't used).
+      const roomId = [currentUser, activeCall.target].sort().join('-');
+      fbSet(ref(db, `rooms/${roomId}/ended`), true);
       fbSet(ref(db, `calls/${activeCall.target}`), null);
     }
     setActiveCall(null);
@@ -245,22 +249,30 @@ export default function Home() {
               otherUser={activeCall.target}
               callType={activeCall.type}
               onEnd={endCall}
+              onMinimize={() => setCallMinimized(true)}
             />
           </div>
         )
       )}
 
-      {activeCall?.isGroup && callMinimized && (
-        <div className="call-mini-bar">
+      {activeCall && callMinimized && (
+        <div className="call-mini-bar animate-slide-up">
           <button onClick={() => setCallMinimized(false)} className="call-mini-main">
             <span className="call-mini-dot" />
             <span className="min-w-0">
-              <span className="block text-white text-sm font-black truncate">{activeCall.title || 'Голосовой канал'}</span>
-              <span className="block text-[#20c997] text-xs">вы в голосе, можно писать в чатах</span>
+              <span className="block text-white text-sm font-black truncate">
+                {activeCall.isGroup ? (activeCall.title || 'Голосовой канал') : (activeCall.target || 'Звонок')}
+              </span>
+              <span className="block text-[#20c997] text-xs">
+                {activeCall.isGroup ? 'вы в голосе, можно писать в чатах' : 'вы в звонке, можно писать в чатах'}
+              </span>
             </span>
             <Maximize2 className="w-4 h-4 text-[#9aa3bd] shrink-0" />
           </button>
-          <button onClick={() => { setActiveCall(null); setCallMinimized(false); }} className="call-mini-end">
+          <button
+            onClick={() => { if (activeCall.isGroup) { setActiveCall(null); setCallMinimized(false); } else { endCall(); } }}
+            className="call-mini-end"
+          >
             <PhoneOff className="w-4 h-4" />
           </button>
         </div>

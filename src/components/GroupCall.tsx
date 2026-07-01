@@ -430,7 +430,7 @@ export default function GroupCall({ currentUser, callType, roomId = 'legacy', ti
   };
 
   return (
-    <div className="chat-container bg-[#070912] safe-top">
+    <div className="chat-container bg-[#070912] safe-top animate-call-enter">
       <div className="absolute top-3 right-3 sm:top-5 sm:right-5 z-20 safe-top">
         <button
           onClick={onMinimize}

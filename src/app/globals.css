@@ -644,6 +644,35 @@ input, textarea {
   100% { transform: rotate(360deg) translateX(120px) rotate(-360deg); }
 }
 
+@keyframes pop-in {
+  0% { opacity: 0; transform: scale(0.5); }
+  60% { transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes call-enter {
+  from { opacity: 0; transform: scale(1.05); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes ring-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(88,101,242,0.45); }
+  70% { box-shadow: 0 0 0 18px rgba(88,101,242,0); }
+  100% { box-shadow: 0 0 0 0 rgba(88,101,242,0); }
+}
+
+@keyframes press-bounce {
+  0% { transform: scale(1); }
+  40% { transform: scale(0.9); }
+  100% { transform: scale(1); }
+}
+
+@keyframes emoji-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-9deg); }
+  75% { transform: rotate(9deg); }
+}
+
 .animate-fade-in-up {
   animation: fadeInUp 0.5s ease-out both;
 }
@@ -658,6 +687,34 @@ input, textarea {
 
 .animate-slide-up {
   animation: slide-up 0.2s ease-out both;
+}
+
+.animate-pop-in {
+  animation: pop-in 0.3s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.animate-call-enter {
+  animation: call-enter 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ring-pulse {
+  animation: ring-pulse 1.5s ease-out infinite;
+}
+
+/* Tactile press feedback for interactive buttons */
+.press-bounce:active {
+  animation: press-bounce 0.28s ease-out;
+}
+
+/* Emoji buttons wiggle a touch on hover */
+.emoji-hover {
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.emoji-hover:hover {
+  transform: scale(1.25);
+}
+.emoji-hover:active {
+  animation: emoji-wiggle 0.3s ease-in-out;
 }
 
 .animate-slide-in-right {
